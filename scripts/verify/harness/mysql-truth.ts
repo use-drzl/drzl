@@ -18,7 +18,13 @@ import mysql from 'mysql2/promise';
 import { UpdatecheckedSchema as drzlChecked } from './gen/mysql/zod/checked.zod';
 import { UpdatelimitsSchema as drzlLimits } from './gen/mysql/zod/limits.zod';
 
-const db = await mysql.createConnection(process.env.MYSQL_URL!);
+// The server is a CI service container on localhost with no TLS, so letting the client fetch its
+// RSA key costs nothing here. Recent mysql2 refuses that fetch by default (3.26.7 and 3.27.0 both
+// do), and the stage installs mysql2 at latest.
+const db = await mysql.createConnection({
+  uri: process.env.MYSQL_URL!,
+  allowPublicKeyRetrieval: true,
+});
 await db.query('DROP TABLE IF EXISTS checked');
 await db.query('DROP TABLE IF EXISTS limits');
 await db.query(`

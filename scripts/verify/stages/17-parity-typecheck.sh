@@ -82,7 +82,8 @@ echo "    every generator's matrix output compiles under --strict, module nodene
 # its place, so a genuinely broken column carved out of the main compile was certified by the
 # guard meant to police it.
 expected_probes=$(cat carve-manifest.txt)
-actual_probes=$(find src/carve-probe -name '*.ts' | wc -l)
+# Stripped, because the comparison below is on strings and BSD `wc`, which macOS ships, left-pads.
+actual_probes=$(find src/carve-probe -name '*.ts' | wc -l | tr -d '[:space:]')
 if [ "$actual_probes" != "$expected_probes" ]; then
   echo "FAIL: $actual_probes carve probe(s) on disk, $expected_probes expected from CARVED." >&2
   echo "      This check cannot report on a column it never compiled." >&2

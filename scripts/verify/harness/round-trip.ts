@@ -86,6 +86,13 @@ const LOSSY: Record<string, { why: string; cases: { label: string; returned: str
     why: 'mode number cannot hold a bigint past 2^53; the driver returns a neighbouring integer',
     cases: [{ label: '9007199254740993', returned: '9007199254740992' }],
   },
+  // The pool's `Infinity` lands as the date `infinity`, which Postgres stores and returns (measured
+  // on PGlite 0.6.4, PostgreSQL 19.0), and `mode: 'date'` hands it back as an Invalid Date. No JS
+  // Date holds an infinity, so that is not a faithful reading of the row.
+  c_date_d: {
+    why: "a date column stores infinity, and mode 'date' returns it as an Invalid Date",
+    cases: [{ label: 'Infinity', returned: 'Date(Invalid)' }],
+  },
 };
 
 /**
@@ -180,7 +187,9 @@ const show = (v: unknown): string => {
   if (v === null) return 'null';
   if (v === undefined) return 'undefined';
   if (typeof v === 'bigint') return `${v}n`;
-  if (v instanceof Date) return `Date(${v.toISOString()})`;
+  // `toISOString` throws on an Invalid Date, and a driver that cannot map a stored value hands one
+  // back, which is exactly the value this report exists to show.
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? 'Date(Invalid)' : `Date(${v.toISOString()})`;
   if (v instanceof Uint8Array) return `Uint8Array(${v.length})`;
   // Before the JSON fallback, because `JSON.stringify` renders NaN, Infinity and -Infinity as the
   // string "null". Three real values Postgres stores and returns were printed here as nulls, and

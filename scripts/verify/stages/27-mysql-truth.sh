@@ -8,7 +8,8 @@ cp "$HARNESS/mysql-truth.ts" src/mysql-truth.ts
 
 echo "==> ground truth: the emitted schemas against a real MySQL"
 if ! npx tsx src/mysql-truth.ts | tee -a "$WORK/printed.log"; then
-  echo "FAIL: a generated schema disagrees with MySQL." >&2
+  # Not "a schema disagrees": the harness also exits non-zero when it cannot reach the server.
+  echo "FAIL: the MySQL ground truth did not pass. Its own output above says why." >&2
   exit 1
 fi
 else

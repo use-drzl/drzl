@@ -64,6 +64,8 @@ DRIZZLE_PINS_OVERRIDDEN=0
 DRIZZLE_0_4X="${DRIZZLE_0_4X:-0.45.2}"
 DRIZZLE_V1="${DRIZZLE_V1:-1.0.0-rc.4}"
 
+. "$VERIFY/peer-pins.sh"
+
 # The stage order, and the only place it is written down. The numeric prefix on each file is what
 # orders them on disk; this list is what orders them in a run, and the two are checked against each
 # other below, because a stage file nobody runs looks exactly like a stage that passes.

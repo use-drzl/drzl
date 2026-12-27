@@ -75,7 +75,7 @@ cp "$HARNESS/parity.ts" src/parity.ts
 # explicit root dependency on this line, so peer auto-install has nothing left to add and the
 # flag only removes the walk-order sensitivity.
 npm install --no-audit --no-fund --loglevel=error --legacy-peer-deps \
-  "$TARS"/*.tgz drizzle-orm@"$DRIZZLE_V1" zod valibot arktype @sinclair/typebox tsx typescript \
+  "$TARS"/*.tgz drizzle-orm@"$DRIZZLE_V1" zod valibot "$ARKTYPE_SPEC" @sinclair/typebox tsx typescript \
   ajv@^8.17.1 ajv-formats@^3.0.1 @seriousme/openapi-schema-validator@^2.9.1 \
   @electric-sql/pglite >/dev/null
 
