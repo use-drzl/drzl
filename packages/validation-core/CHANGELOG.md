@@ -1,5 +1,59 @@
 # @drzl/validation-core
 
+## 3.24.0
+
+### Minor Changes
+
+- 76f218e: Write Effect Schema for effect 4 as well as effect 3
+
+  effect 4.0.0 rewrote the Schema module, and the emitted schemas stopped compiling against it:
+  `Schema.int`, `Schema.between`, `Schema.greaterThanOrEqualTo`, `Schema.standardSchemaV1` and the
+  rest no longer exist, and a module that reached them threw on import. effect 4 is what
+  `npm install effect` serves today.
+
+  The generator now writes for the major the project has installed, read from the nearest
+  `node_modules/effect` above the output directory and then above the working directory, and for
+  effect 3 when neither has one, which is what it always wrote. `effectVersion: 3 | 4` on the
+  generator config chooses explicitly:
+
+  ```ts
+  { kind: 'effect', path: 'src/validators/effect', effectVersion: 4 }
+  ```
+
+  The effect 4 output carries every constraint the effect 3 output does, in effect 4's spelling:
+  checks through `.check(...)`, `Schema.Literals([...])`, `Schema.Date` for a valid date,
+  `Schema.withDecodingDefault` for `applyDefaults`, and `Schema.toStandardSchemaV1` for the Standard
+  Schema wrapper. The package's test suite runs every behavioural spec against both majors. effect 3
+  output is byte-identical to what this version replaces.
+
+  `@drzl/validation-core` exports `installedVersion(name, anchors)`, which answers the question the
+  way the emitted ESM import will: by walking `node_modules` upwards, without the `NODE_PATH`
+  fallback CommonJS resolution adds and pnpm sets.
+
+### Patch Changes
+
+- 5a581b4: Refuse a null guard unless every part of the predicate it guards names the guarded column
+
+  `col IS NULL OR P` reduces to `P` because a CHECK passes on NULL and the predicates this parser
+  keeps after a guard are NULL when their column is. That covers a part of `P` only if the part names
+  `col`. The test checked that `col` was named somewhere in `P`, so a conjunction where one part named
+  it and another did not was reduced anyway, and the other part became an unconditional rule on its
+  own column:
+
+  ```ts
+  // check('hold_context', sql`${t.purpose} IS NULL OR (${t.kind} = 'hold' AND ${t.purpose} IN ('storage', 'settling'))`)
+  ```
+
+  restricted `kind` to `'hold'` in every schema, so `{ kind: 'other', purpose: null }` was refused by
+  the schema and accepted by Postgres. The same happened with two guards in front of field rules that
+  each name only one of them, as in `a IS NULL OR b IS NULL OR (a > 0 AND b > 0)`.
+
+  Each part now has to name every guarded column. Where one does not, the constraint is refused whole,
+  as `a IS NULL OR b > 0` already was, and `drzl doctor` reports it. Guards whose every part names the
+  column and that hold no null test, including `a IS NULL OR a < b` and
+  `a IS NULL OR b IS NULL OR a < b`, still reduce as before. The test errs toward refusing: a part that
+  can never be FALSE, such as `length(b) >= 0`, is refused too.
+
 ## 3.23.0
 
 ### Minor Changes
