@@ -14,7 +14,7 @@
  * change does not invent one.
  */
 import { describe, it, expect } from 'vitest';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
@@ -74,7 +74,7 @@ async function emit(
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-numeric-wire');
+  const dir = path.join(await scratchRoot(), '.tmp-numeric-wire');
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis).generate({ outDir: dir } as never);
   const text = await fs.readFile(path.join(dir, 't.arktype.ts'), 'utf8');

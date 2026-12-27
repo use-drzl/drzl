@@ -24,7 +24,7 @@
 import { describe, it, expect } from 'vitest';
 import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
-import { type } from 'arktype';
+import { arktypeBefore, scratchRoot, type } from './fixtures';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -94,7 +94,7 @@ async function emit(dialect: string, columns: Column[], label: string, opts: obj
     relations: [],
     issues: [],
   } as never;
-  const dir = path.join(__dirname, '.tmp-nan-arm');
+  const dir = path.join(await scratchRoot(), '.tmp-nan-arm');
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis).generate({ outDir: dir, ...opts } as never);
   const file = path.join(dir, `t-${process.pid}-${label}.ts`);
@@ -124,8 +124,12 @@ const rowOf =
 const MODES = ['Select', 'Insert', 'Update'] as const;
 
 describe('what ArkType does on its own', () => {
-  it('stops refusing NaN once a bounded number joins a union with a unit', () => {
-    const R = `-${MYSQL_FLOAT_MAX} <= number <= ${MYSQL_FLOAT_MAX}`;
+  it('stops refusing NaN once a bounded number joins a union with a unit, before arktype 2.2.9', () => {
+    // arktype 2.2.9 stopped admitting NaN through a union arm, so the leak this narrow repairs is
+    // real only on an older install. The narrow is harmless where there is nothing to repair.
+    const leaks = arktypeBefore('2.2.9');
+    // Any bound shows it, and the float32 edge is not a literal arktype 3 reads in the DSL.
+    const R = '-100 <= number <= 100';
     const required = type({ m: R });
     expect(required({ m: NaN }) instanceof type.errors, 'required key, on the object').toBe(true);
     expect(required.get('m')(NaN) instanceof type.errors, 'required key, on the field').toBe(true);
@@ -134,11 +138,13 @@ describe('what ArkType does on its own', () => {
     // the field pulled out of the schema does not.
     const optional = type({ 'm?': R });
     expect(optional({ m: NaN }) instanceof type.errors, 'optional key, on the object').toBe(true);
-    expect(optional.get('m')(NaN) instanceof type.errors, 'optional key, on the field').toBe(false);
+    expect(optional.get('m')(NaN) instanceof type.errors, 'optional key, on the field').toBe(
+      !leaks
+    );
 
     // The nullable arm, which leaks on the object too.
     const nullable = type({ m: `(${R} | null)` });
-    expect(nullable({ m: NaN }) instanceof type.errors, 'nullable, on the object').toBe(false);
+    expect(nullable({ m: NaN }) instanceof type.errors, 'nullable, on the object').toBe(!leaks);
 
     // It is `NaN` alone. An infinity fails the bound in a union exactly as it does outside one,
     // because only `NaN` compares false against both ends.
@@ -313,6 +319,8 @@ describe('a postgres real and double precision column', () => {
   it('carries no NaN narrow, because the column really does store one', async () => {
     const { source } = await emit('postgres', POSTGRES, 'pg-cost');
     expect(source, 'nothing refuses NaN on a postgres float').not.toContain('Number.isNaN');
-    expect(source).toContain(`c_double: 'number | number.NaN'`);
+    expect(source).toContain(
+      `c_double: 'number | number.NaN | number.Infinity | number.NegativeInfinity'`
+    );
   });
 });

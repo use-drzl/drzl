@@ -16,7 +16,7 @@ import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { type } from 'arktype';
+import { type } from './fixtures';
 
 const arr = (over: Partial<Column> = {}): Column =>
   ({

@@ -148,44 +148,74 @@ function atRange(num: string, lower?: Bound, upper?: Bound): string {
  * while the narrow declined to state one is a column with no bound at all, and nothing would say
  * so.
  *
- * ArkType needs less repairing than zod and TypeBox and it is not none. Measured on the installed
- * version, and asserted in this package's non-finite spec rather than remembered:
+ * The emitted module has to mean the same thing on arktype 2 and arktype 3, and the two disagree
+ * about bare numbers. Measured on both, and asserted in this package's non-finite spec, which runs
+ * against each:
  *
- *   `number` alone                    takes both infinities, refuses NaN
- *   `(range) | number.NaN`            takes NaN                              two branches, correct
- *   `(range) | number.NaN | ...`      REFUSES NaN                            three or more, broken
- *   `number | number.NaN | number.Infinity | number.NegativeInfinity`        folds to two, correct
+ *                                       arktype 2            arktype 3
+ *   `number` alone                      takes both infinities  refuses both infinities
+ *   `(range) | number.NaN`              takes NaN              takes NaN
+ *   `(range) | number.NaN | ...`        REFUSES NaN            takes NaN
+ *   `number | number.NaN | number.Infinity | number.NegativeInfinity`   takes all three on both
  *
- * The third line is an ArkType defect rather than a rule: `.json` on that type still lists the NaN
- * branch, so the type reports a member it then rejects, and the union's discriminator is what drops
- * it. Nothing that reads the emitted text or the parsed type can see this, only running it.
+ * The third line is an arktype 2 defect rather than a rule: `.json` on that type still lists the
+ * NaN branch, so the type reports a member it then rejects, and the union's discriminator is what
+ * drops it. arktype 2.2.9 changed how a union admits NaN, and arktype 3 does not have the defect.
  *
- * So a bounded column that admits NaN *and* the infinities needs four branches and cannot have
- * them: it emits `number | number.NaN` and its range moves to a `.narrow`, the same escape hatch
- * the character caps and the bigint range already use. Everything else stays declarative, including
- * the unbounded `double precision`, where ArkType folds the two infinity units back into `number`
- * on its own and the union is two branches again.
+ * So the infinities are named wherever the column stores them, bounded or not, since arktype 3's
+ * `number` no longer takes them on its own; unbounded, arktype 2 folds them back into `number` and
+ * the four-branch union is correct on both. A bounded column that admits NaN *and* the infinities
+ * keeps its range in a `.narrow`, the escape hatch the character caps and the bigint range already
+ * use, because arktype 2 cannot hold that union with a range in front of it.
+ *
+ * A bound the DSL cannot spell goes to the narrow as well. arktype 3 reads a numeric literal only in
+ * the shortest form JavaScript prints it, and arktype 2 never read exponent notation, so the float32
+ * edge of a `real`, a 39-digit integer, threw at import on arktype 3 and took the module with it.
  */
 function atNumberPlan(
   c: Column,
   checks: ColumnCheck[]
-): { kind: 'plain' } | { kind: 'union'; branches: string[] } | { kind: 'narrowed' } {
+): { kind: 'plain' } | { kind: 'union'; branches: string[] } | { kind: 'narrowed'; branches: string[] } {
   const { nan, infinity } = nonFiniteAccepted(c);
-  if (!nan && !infinity) return { kind: 'plain' };
   const { lower, upper, equals } = atNarrowRange(c, checks);
   // An equality pins the column to one value and supersedes every other constraint, this included.
   if (equals !== undefined) return { kind: 'plain' };
-  const bounded = !!(lower || upper);
   const branches = [
     ...(nan ? ['number.NaN'] : []),
-    // Only where a bound would otherwise exclude them. Unbounded, `number` already takes both and
-    // naming them changes nothing.
-    ...(infinity && bounded ? ['number.Infinity', 'number.NegativeInfinity'] : []),
+    ...(infinity
+      ? ['number.Infinity', 'number.NegativeInfinity']
+      : unstatedInfinities(c, lower, upper)),
   ];
+  if ([lower, upper].some((b) => b && !dslNumber(b.value))) return { kind: 'narrowed', branches };
   if (!branches.length) return { kind: 'plain' };
-  // Two branches is always safe, and so is any number of them with no NaN among them: the defect
-  // above is the discriminator failing to match `NaN`, which nothing else triggers.
-  return branches.length === 1 || !nan ? { kind: 'union', branches } : { kind: 'narrowed' };
+  const bounded = !!(lower || upper);
+  return bounded && nan && branches.length > 1
+    ? { kind: 'narrowed', branches }
+    : { kind: 'union', branches };
+}
+
+/**
+ * The infinities a float column the analyzer said nothing about has always accepted.
+ *
+ * An unstated column is left as the library renders it, and arktype 2's bare `number` took both
+ * infinities, wherever a bound did not refuse one: `number > 0` takes `Infinity`. arktype 3's
+ * refuses both, so the same text would refuse values the shipped schemas accepted, and SQLite, the
+ * dialect that leaves a `real` unstated, stores both and hands them back. Naming them keeps one
+ * meaning on both majors. An integer column refuses both on both, and a refused flag means refuse.
+ */
+function unstatedInfinities(c: Column, lower?: Bound, upper?: Bound): string[] {
+  if (c.tsType !== 'number' || c.shape || isIntegerColumn(c)) return [];
+  if (nonFiniteRefused(c).infinity) return [];
+  return [...(upper ? [] : ['number.Infinity']), ...(lower ? [] : ['number.NegativeInfinity'])];
+}
+
+/**
+ * Whether arktype 2 and arktype 3 both read `value` as a numeric literal in the DSL: the shortest
+ * decimal form JavaScript prints, with no exponent. `9007199254740993` is not one, since it prints
+ * as `9007199254740992`, and neither is `1e10` or `0.10`.
+ */
+function dslNumber(value: string): boolean {
+  return /^-?\d+(\.\d+)?$/.test(value) && String(Number(value)) === value;
 }
 
 /**
@@ -307,9 +337,9 @@ function atTypeForColumn(
       // integrality, meant every `integer()` column accepted a fraction.
       const base = isIntegerColumn(c) ? 'number.integer' : 'number';
       const plan = atNumberPlan(c, checks);
-      // The range has gone to a narrow, so the DSL has to admit every number and let the narrow
-      // decide. See `atNumberPlan` for why a four-branch union cannot do this.
-      if (plan.kind === 'narrowed') return `${base} | number.NaN`;
+      // The range has gone to a narrow, so the DSL admits every value the column stores and the
+      // narrow decides the magnitude. See `atNumberPlan` for why.
+      if (plan.kind === 'narrowed') return [base, ...plan.branches].join(' | ');
       const ranged = atRange(base, lower, upper);
       return plan.kind === 'union' ? `${ranged} | ${plan.branches.join(' | ')}` : ranged;
     }
@@ -875,16 +905,15 @@ function atBigintNarrow(c: Column, checks: ColumnCheck[]): string {
 }
 
 /**
- * The range of a float column that also stores `NaN` and the infinities, as a narrow.
+ * The range of a number column, as a narrow, wherever `atNumberPlan` took it out of the DSL.
  *
- * Reached only where `atNumberPlan` says the DSL had to give the range up, which is a bounded
- * column admitting all three. The type there is `number | number.NaN`, so this is the only thing
- * left holding the magnitude: without it a `real` would accept 1e300, which Postgres refuses.
+ * The type there is the bare number plus a branch for each non-finite value the column stores, so
+ * this is the only thing left holding the magnitude: without it a `real` would accept 1e300, which
+ * Postgres refuses. The bound is pasted as a JavaScript literal, which reads every form the DSL
+ * refuses, the 39-digit float32 edge included, as the double it names.
  *
- * `!Number.isFinite(v)` is the whole of the non-finite half, and it is exact here rather than
- * approximate: this narrow is only ever built for a column that admits `NaN` and both infinities,
- * so every value that predicate lets through is one the column stores. A column admitting `NaN`
- * alone keeps its range in the DSL and never reaches this.
+ * The non-finite values the column stores pass without the range, and only those: every value the
+ * escape lets through is one the type above already admitted.
  */
 function atNonFiniteNarrow(c: Column, checks: ColumnCheck[]): string {
   if (c.tsType !== 'number' || c.shape) return '';
@@ -895,10 +924,25 @@ function atNonFiniteNarrow(c: Column, checks: ColumnCheck[]): string {
     if (b) parts.push((v) => `${v} ${b.op} ${b.value}`);
   }
   if (!parts.length) return '';
+  const { nan, infinity } = nonFiniteAccepted(c);
+  const escape = (v: string) =>
+    nan && infinity
+      ? `!Number.isFinite(${v})`
+      : nan
+        ? `Number.isNaN(${v})`
+        : infinity
+          ? `${v} === Infinity || ${v} === -Infinity`
+          : undefined;
+  const range = `between ${lower?.value ?? 'any'} and ${upper?.value ?? 'any'}`;
+  const stored = [nan ? 'NaN' : '', infinity ? 'an infinity' : ''].filter(Boolean).join(', ');
   return atNarrow(
     c,
-    (v) => `(!Number.isFinite(${v}) || (${parts.map((p) => p(v)).join(' && ')}))`,
-    `NaN, an infinity, or between ${lower?.value ?? 'any'} and ${upper?.value ?? 'any'}`
+    (v) => {
+      const inRange = `(${parts.map((p) => p(v)).join(' && ')})`;
+      const pass = escape(v);
+      return pass ? `(${pass} || ${inRange})` : inRange;
+    },
+    stored ? `${stored}, or ${range}` : range
   );
 }
 

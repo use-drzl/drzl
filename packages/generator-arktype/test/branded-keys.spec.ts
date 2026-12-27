@@ -19,6 +19,7 @@ import type { Analysis, Column, Table } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { scratchRoot, type } from './fixtures';
 
 const col = (name: string, over: Partial<Column> = {}): Column =>
   ({
@@ -57,7 +58,7 @@ const analysis = (): Analysis => ({
 });
 
 async function emit(opts: Record<string, unknown>): Promise<Record<string, string>> {
-  const dir = await fs.mkdtemp(path.join(__dirname, '.tmp-branded-'));
+  const dir = await fs.mkdtemp(path.join(await scratchRoot(), '.tmp-branded-'));
   await new ArkTypeGenerator(analysis()).generate({ outDir: dir, ...opts } as never);
   const out: Record<string, string> = {};
   for (const t of TABLES) {
@@ -135,7 +136,7 @@ describe('what the emitted schema says', () => {
 describe('what the emitted schema does', () => {
   /** Emit into the package so the validator resolves, then import the modules and use them. */
   async function load(branded: boolean) {
-    const dir = path.join(__dirname, '.tmp-branded-run');
+    const dir = path.join(await scratchRoot(), '.tmp-branded-run');
     await fs.mkdir(dir, { recursive: true });
     await new ArkTypeGenerator(analysis()).generate({
       outDir: dir,
@@ -159,8 +160,9 @@ describe('what the emitted schema does', () => {
     const row = { id: 7, authorId: 3, editorId: null, title: 'x' };
     expect(branded.posts.SelectpostsSchema(row)).toEqual(plain.posts.SelectpostsSchema(row));
     expect(branded.posts.SelectpostsSchema(row).authorId).toBe(3);
-    // ArkType answers a failure with an errors array rather than by throwing.
-    expect(Array.isArray(branded.posts.SelectpostsSchema({ ...row, authorId: 'no' }))).toBe(true);
+    // ArkType answers a failure with its errors object rather than by throwing. arktype 2 made that
+    // an Array and arktype 3 does not, so the check is on the class both majors export.
+    expect(branded.posts.SelectpostsSchema({ ...row, authorId: 'no' }) instanceof type.errors).toBe(true);
   });
 });
 
@@ -234,7 +236,7 @@ let diagnostics: Diagnostic[] = [];
 let rawOutput = '';
 
 beforeAll(async () => {
-  const dir = path.join(__dirname, '.tmp-branded-types');
+  const dir = path.join(await scratchRoot(), '.tmp-branded-types');
   await fs.rm(dir, { recursive: true, force: true });
   await fs.mkdir(dir, { recursive: true });
 
