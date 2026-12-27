@@ -16,10 +16,8 @@ async function getAddMessage(changeset, options) {
 
 /**
  * @param {import('@changesets/types').ReleasePlan} releasePlan
- * @param {{ skipCI?: 'add'|'version'|true }} [options]
  */
-async function getVersionMessage(releasePlan, options) {
-  const skipCI = options?.skipCI === 'version' || options?.skipCI === true;
+async function getVersionMessage(releasePlan) {
   const publishable = releasePlan.releases.filter((r) => r.type !== 'none');
   const count = publishable.length;
   // If all packages share same version (lockstep), show that; otherwise list first few
@@ -31,7 +29,10 @@ async function getVersionMessage(releasePlan, options) {
     .join('\n');
   const more = publishable.length > 20 ? `\n  - ...and ${publishable.length - 20} more` : '';
   const body = publishable.length ? `\n\nReleases:\n${lines}${more}` : '';
-  return `chore(release): publish ${versionPart}${skipCI ? '\n\n[skip ci]\n' : ''}${body}`;
+  // Never [skip ci], whatever .changeset/config.json asks for. Squash-merging the release PR
+  // copies this message onto master, GitHub then starts no push workflow for that commit,
+  // release.yml included, and the release publishes nothing.
+  return `chore(release): publish ${versionPart}${body}`;
 }
 
 module.exports = {
