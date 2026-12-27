@@ -12,10 +12,10 @@ import { existsSync, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { FastCheckGenerator } from '../src';
-import { analysis, table, col } from './fixtures';
+import { analysis, table, col, scratchRoot } from './fixtures';
 
 const pkgRoot = path.resolve(import.meta.dirname, '..');
-const workRoot = path.join(pkgRoot, 'test', 'tmp', 'typecheck');
+const workRoot = await scratchRoot('typecheck');
 const tsc = path.join(pkgRoot, 'node_modules', '.bin', 'tsc');
 const TSC_TIMEOUT = 180_000;
 
@@ -43,14 +43,28 @@ const users = table('users', {
   primaryKey: { columns: ['id'] },
 });
 
-const tables = [products, users];
+/** Sets on a string wire and a bigint wire, whose members the row type spells as string and bigint. */
+const codes = table('codes', {
+  columns: [
+    col('id', 'number', { hasDefault: true, isGenerated: true }),
+    col('text_code', 'string', { dbType: 'BIGINT' }),
+    col('big_code', 'bigint', { dbType: 'BIGINT' }),
+  ],
+  primaryKey: { columns: ['id'] },
+  checks: [
+    { name: 'text_code_set', expression: 'text_code IN (1, 2)' },
+    { name: 'big_code_set', expression: 'big_code IN (1, 2)' },
+  ],
+});
+
+const tables = [products, users, codes];
 
 afterAll(async () => {
   await fs.rm(workRoot, { recursive: true, force: true });
 });
 
 /** Holds each emitted type by hand and runs a property, which is the shape a caller writes. */
-const PROBE = `import fc from 'fast-check';
+const PROBE = `import * as fc from 'fast-check';
 import { productsArbitrary, arbitraries, type ProductsRow } from './index.js';
 
 // The arbitrary really is of the row type, so a property gets a typed argument.

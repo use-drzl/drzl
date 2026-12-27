@@ -17,10 +17,10 @@ import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { Analysis } from '@drzl/analyzer';
 import { EffectGenerator } from '../src/index';
-import { analysisOf, col, table } from './fixtures';
+import { analysisOf, col, scratchRoot, table } from './fixtures';
 
 const pkgRoot = path.resolve(import.meta.dirname, '..');
-const workRoot = path.join(pkgRoot, 'test', 'tmp', 'typecheck');
+const workRoot = path.join(await scratchRoot(), 'tmp', 'typecheck');
 const tsc = path.join(pkgRoot, 'node_modules', '.bin', 'tsc');
 
 afterAll(async () => {

@@ -256,6 +256,10 @@ jobs:
           MYSQL_URL: mysql://root:root@127.0.0.1:3306/drzl
           DRIZZLE_0_4X: ${{ needs.pins.outputs.latest }}
           DRIZZLE_V1: ${{ needs.pins.outputs.rc }}
+          # The newer majors the effect and fast-check generators write for, at whatever is newest,
+          # so the major after them fails here first. See scripts/verify/peer-pins.sh.
+          EFFECT_NEXT_SPEC: effect@latest
+          FAST_CHECK_NEXT_SPEC: fast-check@latest
         run: |
           set -o pipefail
           pnpm verify:packed 2>&1 | tee /tmp/verify-packed.log

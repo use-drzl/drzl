@@ -93,7 +93,7 @@ importers:
         version: 0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.11.1)(mysql2@3.23.2(@types/node@26.1.2))
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.6)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -299,6 +299,9 @@ importers:
       effect:
         specifier: ^3.22.1
         version: 3.22.1
+      effect-4:
+        specifier: npm:effect@^4.2.2
+        version: effect@4.2.2
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -402,6 +405,9 @@ importers:
       fast-check:
         specifier: ^4.9.0
         version: 4.9.0
+      fast-check-5:
+        specifier: npm:fast-check@^5.0.1
+        version: fast-check@5.0.1
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -569,7 +575,7 @@ importers:
         version: 3.0.1(ajv@8.20.0)
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -799,7 +805,7 @@ importers:
         version: 0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.11.1)(mysql2@3.23.2(@types/node@26.1.2))
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       mysql2:
         specifier: ^3.23.2
         version: 3.23.2(@types/node@26.1.2)
@@ -911,7 +917,7 @@ importers:
         version: 0.34.52
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -930,7 +936,7 @@ importers:
     devDependencies:
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.6)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -955,7 +961,7 @@ importers:
         version: 0.45.2(@types/better-sqlite3@7.6.13)(better-sqlite3@12.11.1)(mysql2@3.23.2(@types/node@26.1.2))
       drizzle-orm-v1:
         specifier: npm:drizzle-orm@1.0.0-rc.4
-        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@3.22.1)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
+        version: drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2)
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.6)(supports-color@7.2.0)(typescript@5.9.3)(yaml@2.9.0)
@@ -3665,6 +3671,9 @@ packages:
   effect@3.22.1:
     resolution: {integrity: sha512-TNoXushmPOBAjJlthF5d2QwnX2xBPEtcNJr5XKNKbRLbDvBcOYkXlYDfvGfSA0zriwLFuCll5MDtNMAdZL17PQ==}
 
+  effect@4.2.2:
+    resolution: {integrity: sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg==}
+
   electron-to-chromium@1.5.403:
     resolution: {integrity: sha512-MQsYmdaLzvaCX5j+ZZBr5Fm6uCCnPQcRtlvmvRlWqrXy+BH2O4ffXIAScF+JQznQWB9brWp4lSD9Z4yNmaf2BA==}
 
@@ -3844,6 +3853,10 @@ packages:
   fast-check@4.9.0:
     resolution: {integrity: sha512-7ms6T7SybUev/PQITciI0yLM2pOSFy5zpG8Ty7tQofcVaQUvrMXp6CBwqF6fThLCLOrfBtuHAtwq6Yu4XPCllg==}
     engines: {node: '>=12.17.0'}
+
+  fast-check@5.0.1:
+    resolution: {integrity: sha512-QhqzI5HwDBlYie0+RelgFvb/M8vadSaq23nAGsVU8KDYrVAog+2xMJ7OOLLhQEsCR4hjQ+UMSNMXaBBnKjZ7fA==}
+    engines: {node: '>=22.12.0'}
 
   fast-decode-uri-component@1.0.1:
     resolution: {integrity: sha512-WKgKWg5eUxvRZGwW8FvfbaH7AXSh2cL+3j5fMGzUMCxWBJ3dV3a7Wz8y2f/uQ0e3B6WmodD3oS54jTQ9HVTIIg==}
@@ -7923,6 +7936,17 @@ snapshots:
       valibot: 1.4.2(typescript@5.9.3)
       zod: 4.5.2
 
+  drizzle-orm@1.0.0-rc.4(@sinclair/typebox@0.34.52)(@types/better-sqlite3@7.6.13)(arktype@2.2.3)(better-sqlite3@12.11.1)(effect@4.2.2)(mysql2@3.23.2(@types/node@26.1.2))(valibot@1.4.2(typescript@5.9.3))(zod@4.5.2):
+    optionalDependencies:
+      '@sinclair/typebox': 0.34.52
+      '@types/better-sqlite3': 7.6.13
+      arktype: 2.2.3
+      better-sqlite3: 12.11.1
+      effect: 4.2.2
+      mysql2: 3.23.2(@types/node@26.1.2)
+      valibot: 1.4.2(typescript@5.9.3)
+      zod: 4.5.2
+
   dunder-proto@1.0.1:
     dependencies:
       call-bind-apply-helpers: 1.0.2
@@ -7935,6 +7959,8 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
       fast-check: 3.23.2
+
+  effect@4.2.2: {}
 
   electron-to-chromium@1.5.403: {}
 
@@ -8176,6 +8202,10 @@ snapshots:
       pure-rand: 6.1.0
 
   fast-check@4.9.0:
+    dependencies:
+      pure-rand: 8.4.2
+
+  fast-check@5.0.1:
     dependencies:
       pure-rand: 8.4.2
 

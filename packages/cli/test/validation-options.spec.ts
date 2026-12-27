@@ -31,6 +31,7 @@ const generator = {
   nestedDepth: 2,
   branded: { foreignKeys: false },
   meta: { description: true },
+  effectVersion: 4 as const,
 };
 const config = { schema: 'src/db/schema.ts' };
 
@@ -93,6 +94,16 @@ describe('the shared options', () => {
     expect(
       validationOptions(generator, config, 'out', { schemaTypes: true, meta: true })
     ).toMatchObject({ meta: { description: true } });
+  });
+
+  it('gives the effect major to the effect generator alone', () => {
+    // The other four write for one major of their library, so the option would do nothing there.
+    expect(validationOptions(generator, config, 'out', { schemaTypes: true })).not.toHaveProperty(
+      'effectVersion'
+    );
+    expect(
+      validationOptions(generator, config, 'out', { schemaTypes: true, effectVersion: true })
+    ).toMatchObject({ effectVersion: 4 });
   });
 
   it('withholds the schema-import options from a generator that cannot use them', () => {

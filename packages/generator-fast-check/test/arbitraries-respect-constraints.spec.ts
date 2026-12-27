@@ -9,13 +9,12 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import fc from 'fast-check';
+import type { Arbitrary } from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FastCheckGenerator } from '../src';
-import { analysis, table, col } from './fixtures';
+import { analysis, table, col, fc, scratchRoot } from './fixtures';
 
-const pkgRoot = path.resolve(import.meta.dirname, '..');
-const workRoot = path.join(pkgRoot, 'test', 'tmp', 'run');
+const workRoot = await scratchRoot('run');
 
 /** How many draws each assertion takes. Large enough that a 1-in-350 defect shows up reliably. */
 const DRAWS = 5000;
@@ -65,16 +64,35 @@ const samples = table('samples', {
   primaryKey: { columns: ['id'] },
 });
 
-const tables = [products, readings, samples];
+/**
+ * A set on a column whose driver hands back something other than a JS number. Postgres returns a
+ * `bigint({ mode: 'string' })` column as text and a `bigint({ mode: 'bigint' })` one as a
+ * bigint, so a CHECK written with number literals still has to draw strings and bigints there.
+ */
+const codes = table('codes', {
+  columns: [
+    col('id', 'number', { hasDefault: true, isGenerated: true }),
+    col('text_code', 'string', { dbType: 'BIGINT' }),
+    col('big_code', 'bigint', { dbType: 'BIGINT' }),
+  ],
+  primaryKey: { columns: ['id'] },
+  checks: [
+    { name: 'text_code_set', expression: 'text_code IN (1, 2)' },
+    { name: 'big_code_set', expression: 'big_code IN (1, 2)' },
+  ],
+});
+
+const tables = [products, readings, samples, codes];
 
 interface Row {
   [k: string]: unknown;
 }
 interface Mod {
-  productsArbitrary: fc.Arbitrary<Row>;
-  readingsArbitrary: fc.Arbitrary<Row>;
-  samplesArbitrary: fc.Arbitrary<Row>;
-  arbitraries: Record<string, fc.Arbitrary<Row>>;
+  productsArbitrary: Arbitrary<Row>;
+  readingsArbitrary: Arbitrary<Row>;
+  samplesArbitrary: Arbitrary<Row>;
+  codesArbitrary: Arbitrary<Row>;
+  arbitraries: Record<string, Arbitrary<Row>>;
 }
 
 let mod: Mod;
@@ -95,22 +113,22 @@ afterAll(async () => {
 });
 
 describe('every drawn row satisfies every constraint the parser read', () => {
-  it('keeps a bounded integer inside its bounds, and whole', () => {
-    for (const row of fc.sample(mod.productsArbitrary, DRAWS)) {
+  it('keeps a bounded integer inside its bounds, and whole', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }))) {
       const q = row.quantity as number;
       expect(Number.isInteger(q) && q >= 1 && q <= 999, `quantity ${q}`).toBe(true);
     }
   });
 
-  it('draws only set members for a column constrained by IN', () => {
+  it('draws only set members for a column constrained by IN', async () => {
     const allowed = new Set(['draft', 'live', 'archived']);
-    for (const row of fc.sample(mod.productsArbitrary, DRAWS)) {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }))) {
       expect(allowed.has(row.status as string), `status ${row.status}`).toBe(true);
     }
   });
 
-  it('respects a length constraint and the declared width at once', () => {
-    for (const row of fc.sample(mod.productsArbitrary, DRAWS)) {
+  it('respects a length constraint and the declared width at once', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }))) {
       const n = (row.name as string).length;
       expect(n > 3 && n <= 80, `length(name) = ${n}`).toBe(true);
     }
@@ -122,8 +140,8 @@ describe('every drawn row satisfies every constraint the parser read', () => {
    * Neither value alone can be chosen to make `price > cost` hold, so both are drawn independently
    * and the pair is ordered by a `.map` over the finished record.
    */
-  it('orders a pair of columns a row comparison relates', () => {
-    for (const row of fc.sample(mod.productsArbitrary, DRAWS)) {
+  it('orders a pair of columns a row comparison relates', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }))) {
       expect(
         (row.price as number) > (row.cost as number),
         `price ${row.price} vs cost ${row.cost}`
@@ -131,27 +149,27 @@ describe('every drawn row satisfies every constraint the parser read', () => {
     }
   });
 
-  it('stays strictly inside a strict float bound', () => {
-    for (const row of fc.sample(mod.readingsArbitrary, DRAWS)) {
+  it('stays strictly inside a strict float bound', async () => {
+    for (const row of (await fc.sample(mod.readingsArbitrary, { numRuns: DRAWS }))) {
       expect(row.celsius as number).toBeGreaterThan(-273.15);
     }
   });
 
-  it('leaves a generated column out entirely', () => {
-    for (const row of fc.sample(mod.productsArbitrary, 5)) {
+  it('leaves a generated column out entirely', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: 5 }))) {
       expect(Object.keys(row)).not.toContain('id');
     }
   });
 
-  it('nulls a nullable column sometimes and not always', () => {
-    const rows = fc.sample(mod.productsArbitrary, DRAWS);
+  it('nulls a nullable column sometimes and not always', async () => {
+    const rows = (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }));
     const nulls = rows.filter((r) => r.note === null).length;
     expect(nulls, 'never null').toBeGreaterThan(0);
     expect(nulls, 'always null').toBeLessThan(rows.length);
   });
 
-  it('never nulls a column that a row comparison needs', () => {
-    for (const row of fc.sample(mod.productsArbitrary, DRAWS)) {
+  it('never nulls a column that a row comparison needs', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: DRAWS }))) {
       expect(row.price).not.toBeNull();
       expect(row.cost).not.toBeNull();
     }
@@ -219,8 +237,8 @@ describe('separating two equal values for a strict comparison', () => {
    * 30,000 rather than the usual 5,000, because `Number.MAX_VALUE` is one of fast-check's biased
    * corner cases but is not drawn on most runs.
    */
-  it('holds the comparison over draws that reach the extremes', () => {
-    for (const row of fc.sample(mod.productsArbitrary, 30_000)) {
+  it('holds the comparison over draws that reach the extremes', async () => {
+    for (const row of (await fc.sample(mod.productsArbitrary, { numRuns: 30_000 }))) {
       expect(
         (row.price as number) > (row.cost as number),
         `price ${row.price} vs cost ${row.cost}`
@@ -240,15 +258,15 @@ describe('NaN, which is the whole reason this generator exists', () => {
    *
    * If a later fast-check stops doing this, this test fails and the emitted `noNaN` can come out.
    */
-  it('is still generated by a bounded double, which is what the emitted flag works around', () => {
-    const drawn = fc.sample(fc.double({ min: -273.15, max: 1000 }), 30_000);
+  it('is still generated by a bounded double, which is what the emitted flag works around', async () => {
+    const drawn = (await fc.sample(fc.double({ min: -273.15, max: 1000 }), { numRuns: 30_000 }));
     const nan = drawn.filter(Number.isNaN).length;
     expect(nan, 'fast-check no longer emits NaN from a bounded double').toBeGreaterThan(0);
   });
 
-  it('is excluded for a column that cannot hold one', () => {
+  it('is excluded for a column that cannot hold one', async () => {
     // Same window as above, through the generator, which adds `noNaN` because `allowsNaN` is false.
-    const drawn = fc.sample(mod.readingsArbitrary, 30_000);
+    const drawn = (await fc.sample(mod.readingsArbitrary, { numRuns: 30_000 }));
     expect(drawn.filter((r) => Number.isNaN(r.celsius as number)).length).toBe(0);
   });
 
@@ -259,12 +277,21 @@ describe('NaN, which is the whole reason this generator exists', () => {
    * `double precision`, so excluding it there would stop a property test ever seeing a value the
    * column holds. The analyzer answers this per column and the generator follows it.
    */
-  it('is kept for a column that really does hold one', () => {
-    const drawn = fc.sample(mod.samplesArbitrary, 30_000);
+  it('is kept for a column that really does hold one', async () => {
+    const drawn = (await fc.sample(mod.samplesArbitrary, { numRuns: 30_000 }));
     expect(
       drawn.filter((r) => Number.isNaN(r.reading as number)).length,
       'a column that stores NaN never got one'
     ).toBeGreaterThan(0);
+  });
+});
+
+describe('a set on a column that is not a JS number', () => {
+  it('draws the members as strings on a string wire and as bigints on a bigint wire', async () => {
+    for (const row of await fc.sample(mod.codesArbitrary, { numRuns: 500 })) {
+      expect(['1', '2']).toContain(row.text_code);
+      expect([1n, 2n]).toContain(row.big_code);
+    }
   });
 });
 
@@ -283,7 +310,7 @@ describe('the emitted modules', () => {
   });
 
   it('keys every arbitrary by table in the barrel', () => {
-    expect(Object.keys(mod.arbitraries).sort()).toEqual(['products', 'readings', 'samples']);
+    expect(Object.keys(mod.arbitraries).sort()).toEqual(['codes', 'products', 'readings', 'samples']);
   });
 });
 
@@ -296,10 +323,10 @@ describe('shrinking', () => {
    * reported counterexample drifts away from anything the database would accept. A `.map` is total,
    * so every shrink step is still a legal row.
    */
-  it('reports a counterexample that still satisfies the constraints', () => {
+  it('reports a counterexample that still satisfies the constraints', async () => {
     let counterexample: Record<string, unknown> | undefined;
     try {
-      fc.assert(
+      await fc.assert(
         fc.property(mod.productsArbitrary, (row) => (row.quantity as number) < 500),
         { numRuns: 2000 }
       );

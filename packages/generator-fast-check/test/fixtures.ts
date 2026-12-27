@@ -1,4 +1,52 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import type { Analysis, Column, Table } from '@drzl/analyzer';
+
+/**
+ * The fast-check major this run measures, set per project in `vitest.config.ts`.
+ *
+ * The emitted arbitraries are meant to work on both 4 and 5, so every spec runs once against each.
+ */
+export const FAST_CHECK_MAJOR: 4 | 5 = process.env.DRZL_FAST_CHECK_MAJOR === '5' ? 5 : 4;
+
+/**
+ * The fast-check module the emitted arbitraries resolve to in this run. Drawing from an arbitrary
+ * with a different copy of fast-check than the one that built it would be a cross-version test of
+ * fast-check rather than of the emitted code.
+ */
+export const fc = (
+  FAST_CHECK_MAJOR === 5 ? await import('fast-check-5') : await import('fast-check')
+) as typeof import('fast-check');
+
+const pkgRoot = path.resolve(import.meta.dirname, '..');
+
+/**
+ * A directory to emit into, where a bare `fast-check` import resolves to the major this run
+ * measures. Under `test/tmp`, which is ignored, and inside the package so the resolver finds the
+ * package's own installs: fast-check 4 through the package's `node_modules`, fast-check 5 through
+ * a `node_modules/fast-check` link to the `fast-check-5` alias placed beside the emitted files.
+ */
+export async function scratchRoot(label: string): Promise<string> {
+  if (FAST_CHECK_MAJOR === 4) return path.join(pkgRoot, 'test', 'tmp', label);
+  const root = path.join(pkgRoot, 'test', 'tmp', 'fc5');
+  const link = path.join(root, 'node_modules', 'fast-check');
+  const target = path.join(pkgRoot, 'node_modules', 'fast-check-5');
+  await fs.mkdir(path.dirname(link), { recursive: true });
+  // Spec files run in parallel workers and each one asks for the link, so creating it has to
+  // tolerate another worker having just done the same.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.symlink(target, link, 'dir');
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      if ((await fs.readlink(link)) === target) break;
+      if (attempt > 0) throw e;
+      await fs.rm(link, { force: true });
+    }
+  }
+  return path.join(root, label);
+}
 
 export function col(name: string, tsType: string, over: Partial<Column> = {}): Column {
   return {

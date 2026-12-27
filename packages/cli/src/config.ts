@@ -265,6 +265,15 @@ export const GeneratorSchema = z.object({
    */
   duplicateFinder: z.boolean().optional(),
   /**
+   * `effect` only. The effect major the emitted schemas call, `3` or `4`.
+   *
+   * Unset, the generator reads the `effect` your project has installed and writes for that major,
+   * or for effect 3 when none is installed. effect 4 rewrote the Schema module, so the two majors
+   * need different code for the same constraints; set this to generate for a major before
+   * installing it.
+   */
+  effectVersion: z.union([z.literal(3), z.literal(4)]).optional(),
+  /**
    * zod and valibot. Also emit `constraints.ts`: every CHECK, unique constraint, primary and
    * foreign key on each table as plain data, plus `constraintForIssue`, which maps a validation
    * issue back to the constraint that caused it.

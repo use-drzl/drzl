@@ -35,6 +35,7 @@
   "devDependencies": {
     "drizzle-orm-v1": "npm:drizzle-orm@1.0.0-rc.4",
     "effect": "^3.22.1",
+    "effect-4": "npm:effect@^4.2.2",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   },

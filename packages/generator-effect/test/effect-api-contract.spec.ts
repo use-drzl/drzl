@@ -11,9 +11,12 @@
  *
  *   - Schema is part of `effect` core and is imported from `effect/Schema`. The standalone
  *     `@effect/schema` package stopped at 0.75.5 and predates the move, so it is not a target.
- *   - `effect` 4.x exists only as a beta (4.0.0-beta.105 at the time of writing). This generator
- *     targets 3.x, and `peerDependencies` says `>=3.13.0` because that is where
- *     `Schema.standardSchemaV1` first appears; 3.12.0 does not have it.
+ *   - `peerDependencies` says `>=3.13.0` because that is where `Schema.standardSchemaV1` first
+ *     appears; 3.12.0 does not have it.
+ *
+ * These are the effect 3 facts. effect 4.0.0 shipped on 2026-10-01 with a rewritten Schema module,
+ * and the facts the generator's effect 4 dialect rests on are in `effect-4-contract.spec.ts`. This
+ * file runs in the `effect-3` project only.
  */
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'node:module';

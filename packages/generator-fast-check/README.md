@@ -34,11 +34,14 @@ export default {
 ```
 
 ```ts
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { productsArbitrary } from './arbitraries';
 
-fc.assert(fc.property(productsArbitrary, (row) => applyDiscount(row).price > row.cost));
+await fc.assert(fc.property(productsArbitrary, (row) => applyDiscount(row).price > row.cost));
 ```
+
+The emitted modules work with fast-check 4 and 5. fast-check 5 has no default export, so import it
+as a namespace, and it made `fc.assert` asynchronous, so await it; both are harmless on fast-check 4.
 
 ## Why a map rather than a filter
 

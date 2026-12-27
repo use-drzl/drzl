@@ -36,14 +36,18 @@ Effect Schema validators from your Drizzle analysis (insert / update / select).
 npm install effect
 ```
 
-`effect` 3.x, imported as `effect/Schema` from core. Not `@effect/schema`, which stopped at 0.75.5
-and predates the move into core, and not the 4.0 beta. The floor is **3.13.0**, where
-`Schema.standardSchemaV1` first appears.
+`effect` 3.x or 4.x, imported as `effect/Schema` from core. The generator writes for the major
+your project has installed, read from `node_modules/effect` above the output directory and then the
+working directory, and for effect 3 when there is none; `effectVersion: 3 | 4` chooses explicitly.
+effect 4 rewrote the Schema module, so the two majors get different code that accepts and refuses
+the same values. Not `@effect/schema`, which stopped at 0.75.5 and predates the move into core. The
+floor is **3.13.0**, where `Schema.standardSchemaV1` first appears.
 
-The peer is optional rather than required because `drizzle-orm@1.0.0-rc.4` declares its own optional
-peer on `effect` as `>=4.0.0-beta.83 || >=4.0.0`, and npm installs a required peer automatically.
-Declaring one made `npm install @drzl/cli drizzle-orm@1.0.0-rc.4` fail with `ERESOLVE` for every
-consumer, whether or not they used this generator.
+The peer is optional rather than required because the CLI depends on this generator and npm
+installs a required peer automatically, which would put `effect` into every project that installs
+the CLI. While this generator wrote for effect 3 alone, that also made
+`npm install @drzl/cli drizzle-orm@1.0.0-rc.4` fail with `ERESOLVE` for every consumer, since
+drizzle-orm v1 declares its own optional peer on `effect` as `>=4.0.0-beta.83 || >=4.0.0`.
 
 ## Use
 

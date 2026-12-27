@@ -107,6 +107,7 @@ STAGES=(
   docs-numbers
   edge-runtime
   troubleshooting
+  next-majors
   summary
 )
 
