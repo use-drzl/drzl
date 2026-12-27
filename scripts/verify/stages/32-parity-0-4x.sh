@@ -28,7 +28,7 @@ echo "==> differential parity against the official 0.4x validators"
 # needs and the v1 one does not.
 npm install --no-audit --no-fund --loglevel=error \
   drizzle-zod@0.8.3 drizzle-valibot@0.4.2 drizzle-arktype@0.1.3 drizzle-typebox@0.3.3 \
-  valibot arktype @sinclair/typebox @electric-sql/pglite >/dev/null
+  valibot "$ARKTYPE_SPEC" @sinclair/typebox @electric-sql/pglite >/dev/null
 
 cp "$HARNESS/parity-pool.ts" src/pool.ts
 

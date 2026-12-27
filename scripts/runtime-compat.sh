@@ -22,6 +22,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT/scripts/verify/peer-pins.sh"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 TARS="$WORK/tars"
@@ -56,7 +57,7 @@ node -e "
   fs.writeFileSync('package.json', JSON.stringify(p, null, 2));
 "
 npm install --no-audit --no-fund --loglevel=error --legacy-peer-deps \
-  "$TARS"/*.tgz drizzle-orm zod valibot arktype @sinclair/typebox effect ajv ajv-formats >/dev/null
+  "$TARS"/*.tgz drizzle-orm zod valibot "$ARKTYPE_SPEC" @sinclair/typebox "$EFFECT_SPEC" ajv ajv-formats >/dev/null
 
 # A CHECK constraint and an enum, because those are what a validator can lose while still importing.
 cat > src/db/schema.ts <<'SCHEMA'

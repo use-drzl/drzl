@@ -382,15 +382,14 @@ const ALLOWED: Record<string, Entry> = {
   // `pg/c_numeric_n` is deliberately not among them. Its bound is the safe-integer range, which is
   // about what a JS number can carry rather than about the column, official emits the same one,
   // and Postgres is stricter than both: it refuses 2147483648 into a `numeric(10,2)`.
-  // The arktype update arm gains `Infinity` alone. Official arktype already accepts NaN in its
-  // union-shaped arms, so NaN was never a divergence there. Same split as the v1 pass.
+  // One signature in every mode for every library. The arktype update arm used to lack `NaN`
+  // because official arktype took NaN through its union-shaped arms; arktype 2.2.9 stopped
+  // admitting NaN through a union arm. Same change as the v1 pass.
   'pg/c_real': {
     libs: LIB_NAMES,
     modes: MODE_NAMES,
     divergence: {
-      'select,insert/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `,
-      'update/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `,
-      'update/arktype': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, Infinity, 4294967295, 4294967296 | T: `,
+      '*/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `,
     },
     drzl: 'a number within the magnitude Postgres accepts into a real, plus the non-finite values it stores',
     official: 'a number within +/-8388607, which refuses rows the column returns',
@@ -399,17 +398,15 @@ const ALLOWED: Record<string, Entry> = {
   // The analyzer reads precision and scale now, so this bounds where the column bounds and refuses
   // 2147483648, which `numeric(10,2)` answers 22003 for. Official reads neither number, so it
   // accepts a value the column will not hold. See the v1 copy for the full reasoning (AK).
-  'pg/c_numeric_n': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { 'select,insert/*': `L: NaN | T: 2147483648, 4294967295, 4294967296`, 'update/zod,valibot,typebox': `L: NaN | T: 2147483648, 4294967295, 4294967296`, 'update/arktype': `L:  | T: 2147483648, 4294967295, 4294967296` }, drzl: 'a number bounded by the declared precision, plus the NaN Postgres stores', official: 'an unbounded number that refuses the NaN the database hands back', filed: 'not a defect: the database is the arbiter, as pg/c_real' },
+  'pg/c_numeric_n': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: NaN | T: 2147483648, 4294967295, 4294967296` }, drzl: 'a number bounded by the declared precision, plus the NaN Postgres stores', official: 'an unbounded number that refuses the NaN the database hands back', filed: 'not a defect: the database is the arbiter, as pg/c_real' },
   // Not `as pg/c_real` in the signature, which it was until MySQL was measured: the two 4 byte
   // floats have different edges, and `3.4028235e38` is the probe that says so.
-  'mysql/m_float': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: `, 'update/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: NaN`, 'select,insert/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` }, drzl: 'as pg/c_real, at the narrower MySQL edge', official: 'as pg/c_real', filed: 'as pg/c_real' },
+  'mysql/m_float': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` }, drzl: 'as pg/c_real, at the narrower MySQL edge', official: 'as pg/c_real', filed: 'as pg/c_real' },
   'pg/c_double': {
     libs: LIB_NAMES,
     modes: MODE_NAMES,
     divergence: {
-      'select,insert/*': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: `,
-      'update/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: `,
-      'update/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: `,
+      '*/*': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: `,
     },
     drzl: 'an unbounded number, because no finite bound is true of an 8 byte float, plus the non-finite values it stores',
     official: 'a number within +/-140737488355327, which refuses an ordinary microsecond epoch',
@@ -417,11 +414,11 @@ const ALLOWED: Record<string, Entry> = {
   },
   // The `Infinity` term is gone from both, on this major as on the other: MySQL 8.4.11 refuses both
   // infinities on `float`, `double` and `real`, so DRZL refuses them too and agrees with official
-  // there. Only the magnitudes are left, plus arktype's update-only NaN narrow. See the ALLOWED
-  // entry in the v1 pass for the measurement (BU).
-  'mysql/m_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38 | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38 | T: ` }, drzl: 'as pg/c_double at the magnitudes, refusing both infinities as MySQL does', official: 'as pg/c_double', filed: 'as pg/c_real' },
-  'mysql/m_double': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38 | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38 | T: ` }, drzl: 'as mysql/m_real', official: 'as pg/c_double', filed: 'as pg/c_real' },
-  'sqlite/s_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot': `L: 9007199254740993, 3.4028235e38, Infinity | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` }, drzl: 'as pg/c_double', official: 'as pg/c_double', filed: 'as pg/c_real' },
+  // there. Only the magnitudes are left; arktype's update arm also carried `T: NaN` until arktype
+  // 2.2.9. See the ALLOWED entry in the v1 pass for the measurement (BU).
+  'mysql/m_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: 9007199254740993, 3.4028235e38 | T: ` }, drzl: 'as pg/c_double at the magnitudes, refusing both infinities as MySQL does', official: 'as pg/c_double', filed: 'as pg/c_real' },
+  'mysql/m_double': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: 9007199254740993, 3.4028235e38 | T: ` }, drzl: 'as mysql/m_real', official: 'as pg/c_double', filed: 'as pg/c_real' },
+  'sqlite/s_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot,arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` }, drzl: 'as pg/c_double', official: 'as pg/c_double', filed: 'as pg/c_real' },
 
   // ---- the nullable table --------------------------------------------------------------------
   // Each of these is the divergence its `notNull` twin in `matrix` already carries, measured again
@@ -429,7 +426,7 @@ const ALLOWED: Record<string, Entry> = {
   // twin's is the evidence that the wrapping loses nothing. Three have no twin and they are the
   // three CHECK columns: no column of `matrix` carries a CHECK, and no first-party module reads
   // one at all.
-  'pg/n_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `, '*/arktype': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, Infinity, 4294967295, 4294967296 | T: ` }, drzl: 'as pg/c_real', official: 'as pg/c_real', filed: 'as pg/c_real' },
+  'pg/n_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: ` }, drzl: 'as pg/c_real', official: 'as pg/c_real', filed: 'as pg/c_real' },
   'pg/n_json': { libs: ['valibot'], modes: MODE_NAMES, divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` }, drzl: 'as pg/c_json', official: 'as pg/c_json', filed: 'as pg/c_json' },
   'pg/n_point': { libs: ['valibot'], modes: MODE_NAMES, divergence: { '*/*': `L:  | T: [1,2,3]` }, drzl: 'as pg/c_point', official: 'as pg/c_point', filed: 'as pg/c_point' },
   'pg/n_ts': { libs: LIB_NAMES, modes: WRITE, divergence: { '*/*': `L: 0, 1, 1.5, -1, 200, 40000, 9000000, 2147483648, 1900, 2000, 2500, '2020-01-01', '2020-01-01T00:00:00Z', 17, 18, 50, 100, 101, 4294967295, 4294967296 | T: `, }, drzl: 'as pg/c_date_d', official: 'as pg/c_date_d', filed: 'as pg/c_date_d' },
@@ -441,11 +438,11 @@ const ALLOWED: Record<string, Entry> = {
   'pg/n_check': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L:  | T: 0, 1, -1, 200, 40000, 9000000, 1900, 2000, 2500, 17, 101` }, drzl: 'the column CHECK, as a bound', official: 'no CHECK at all: no first-party module reads one', filed: 'not a defect: this is what DRZL is for' },
   'mysql/m_n_text': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L:  | T: 22000 cjk` }, drzl: 'as mysql/m_text', official: 'as mysql/m_text', filed: 'as mysql/m_text' },
   'mysql/m_n_tinytext': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L:  | T: 100 emoji` }, drzl: 'as mysql/m_tinytext', official: 'as mysql/m_tinytext', filed: 'as mysql/m_tinytext' },
-  'mysql/m_n_float': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: `, '*/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: NaN` }, drzl: 'as mysql/m_float', official: 'as mysql/m_float', filed: 'as pg/c_real' },
+  'mysql/m_n_float': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` }, drzl: 'as mysql/m_float', official: 'as mysql/m_float', filed: 'as pg/c_real' },
   'mysql/m_n_json': { libs: ['valibot'], modes: MODE_NAMES, divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` }, drzl: 'as pg/c_json', official: 'as pg/c_json', filed: 'as pg/c_json' },
   'mysql/m_n_datetime': { libs: LIB_NAMES, modes: WRITE, divergence: { '*/*': `L: 0, 1, 1.5, -1, 200, 40000, 9000000, 2147483648, 1900, 2000, 2500, '2020-01-01', '2020-01-01T00:00:00Z', 17, 18, 50, 100, 101, 4294967295, 4294967296 | T: `, }, drzl: 'as pg/c_date_d', official: 'as pg/c_date_d', filed: 'as pg/c_date_d' },
   'mysql/m_n_check': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L:  | T: 0, 1, -1, 200, 40000, 9000000, 1900, 2000, 2500, 17, 101` }, drzl: 'as pg/n_check', official: 'as pg/n_check', filed: 'as pg/n_check' },
-  'sqlite/s_n_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot': `L: 9007199254740993, 3.4028235e38, Infinity | T: `, '*/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: NaN` }, drzl: 'as pg/c_double', official: 'as pg/c_double', filed: 'as pg/c_real' },
+  'sqlite/s_n_real': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot,arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` }, drzl: 'as pg/c_double', official: 'as pg/c_double', filed: 'as pg/c_real' },
   'sqlite/s_n_json': { libs: ['valibot'], modes: MODE_NAMES, divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` }, drzl: 'as pg/c_json', official: 'as pg/c_json', filed: 'as pg/c_json' },
   'sqlite/s_n_ts': { libs: LIB_NAMES, modes: WRITE, divergence: { '*/*': `L: 0, 1, 1.5, -1, 200, 40000, 9000000, 2147483648, 1900, 2000, 2500, '2020-01-01', '2020-01-01T00:00:00Z', 17, 18, 50, 100, 101, 4294967295, 4294967296 | T: `, }, drzl: 'as pg/c_date_d', official: 'as pg/c_date_d', filed: 'as pg/c_date_d' },
   'sqlite/s_n_check': { libs: LIB_NAMES, modes: MODE_NAMES, divergence: { '*/*': `L:  | T: 0, 1, -1, 200, 40000, 9000000, 2147483648, 1900, 2000, 2500, 17, 101, 4294967295, 4294967296` }, drzl: 'as pg/n_check', official: 'as pg/n_check', filed: 'as pg/n_check' },

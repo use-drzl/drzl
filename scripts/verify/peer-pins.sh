@@ -1,0 +1,14 @@
+# Consumer peers whose major decides which API the generated code calls. Sourced by
+# scripts/verify-packed.sh and scripts/runtime-compat.sh, so every throwaway install takes the same
+# versions.
+#
+# Each is held to the major the generators emit for. Left at `latest`, a new major of any of them
+# turns its release day into a failure on whichever pull request runs next, whatever that pull
+# request changed, and the nightly is the job that exists to report an upstream move.
+# @effect/platform is held with effect because its own peer range ties it to effect 3.
+#
+# Each default can be overridden from the environment, the same way DRIZZLE_0_4X and DRIZZLE_V1 are.
+EFFECT_SPEC="${EFFECT_SPEC:-effect@^3.22.1}"
+EFFECT_PLATFORM_SPEC="${EFFECT_PLATFORM_SPEC:-@effect/platform@^0.97.1}"
+FAST_CHECK_SPEC="${FAST_CHECK_SPEC:-fast-check@^4.9.0}"
+ARKTYPE_SPEC="${ARKTYPE_SPEC:-arktype@^2.1.0}"
