@@ -36,6 +36,7 @@ export type ValidationGeneratorConfig = {
   branded?: unknown;
   standardSchema?: unknown;
   meta?: unknown;
+  effectVersion?: unknown;
 };
 
 export interface GeneratorCapabilities {
@@ -80,6 +81,13 @@ export interface GeneratorCapabilities {
    * would be wrong there, and it would be wrong silently.
    */
   constraints?: boolean;
+  /**
+   * Whether the generator writes for more than one major of its library.
+   *
+   * effect only: effect 4 rewrote the Schema module, so the same constraints need different code in
+   * each major, and the generator reads the installed one unless this names it.
+   */
+  effectVersion?: boolean;
 }
 
 export function validationOptions(
@@ -119,5 +127,6 @@ export function validationOptions(
     ...(caps.standardSchema ? { standardSchema: g.standardSchema } : {}),
     ...(caps.meta ? { meta: g.meta } : {}),
     ...(caps.constraints ? { constraints: g.constraints } : {}),
+    ...(caps.effectVersion ? { effectVersion: g.effectVersion } : {}),
   };
 }

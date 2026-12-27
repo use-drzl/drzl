@@ -12,7 +12,10 @@
  * runs, and that is what the case below measures rather than assumes.
  */
 import { describe, it, expect } from 'vitest';
-import { accepts, analysisOf, col, emit, emitText, table } from './fixtures';
+import { accepts, analysisOf, col, EFFECT_MAJOR, emit, emitText, table } from './fixtures';
+
+/** The type a narrowing cast names: effect 4 needs `Codec`, whose decoding services are `never`. */
+const CAST = EFFECT_MAJOR === 4 ? 'Schema.Codec' : 'Schema.Schema';
 
 const oneCol = (c: ReturnType<typeof col>) => analysisOf([table('t', [c])]);
 const schemaPath = '/tmp/does-not-need-to-exist/db/schema.ts';
@@ -41,7 +44,7 @@ describe('typedJson', () => {
     );
     // Whitespace collapsed, because prettier wraps a long field across lines.
     expect(text.replace(/\s+/g, '')).toContain(
-      "Schema.Unknown as unknown as Schema.Schema<(typeof t.$inferSelect)['doc']>".replace(
+      `Schema.Unknown as unknown as ${CAST}<(typeof t.$inferSelect)['doc']>`.replace(
         /\s+/g,
         ''
       )
@@ -81,7 +84,9 @@ describe('typedColumns', () => {
       typedColumns: true,
     });
     expect(text.replace(/\s+/g, '')).toMatch(
-      /Schema\.UUIDasunknownasSchema\.Schema<\(typeoft\.\$inferSelect\)\['role'\]>/
+      EFFECT_MAJOR === 4
+        ? /Schema\.String\.check\(Schema\.isUUID\(\)\)asunknownasSchema\.Codec<\(typeoft\.\$inferSelect\)\['role'\]>/
+        : /Schema\.UUIDasunknownasSchema\.Schema<\(typeoft\.\$inferSelect\)\['role'\]>/
     );
   });
 

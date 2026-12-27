@@ -739,6 +739,36 @@ export function isProjectInstallPath(manifestPath: string): boolean {
 }
 
 /**
+ * The version of `name` that the project being generated into has installed, or nothing.
+ *
+ * For a generator whose output depends on the major of the library it targets, so the question is
+ * the one the emitted ESM import will ask: which `node_modules/<name>` is nearest above the file.
+ * Each anchor is walked upwards for exactly that and nothing else. `createRequire` is not used,
+ * because CommonJS resolution falls back to `NODE_PATH`, which the emitted import never reads and
+ * which pnpm sets for every script it runs: from a project with nothing installed it reported the
+ * workspace's hidden-hoisted copy. Bun's auto-install cache has no `node_modules` to walk, so it
+ * stays out for the reason `isProjectInstallPath` gives.
+ */
+export function installedVersion(name: string, anchors: string[]): string | undefined {
+  for (const anchor of anchors) {
+    for (let dir = path.resolve(anchor); ; dir = path.dirname(dir)) {
+      const manifest = path.join(dir, 'node_modules', name, 'package.json');
+      if (existsSync(manifest)) {
+        try {
+          const version: unknown = JSON.parse(readFileSync(manifest, 'utf8')).version;
+          if (typeof version === 'string') return version;
+        } catch {
+          // A manifest that cannot be read says nothing about which version is installed.
+        }
+        break;
+      }
+      if (path.dirname(dir) === dir) break;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Find `@biomejs/biome`'s manifest, anchoring each candidate directory in its own `createRequire`.
  *
  * The obvious spelling is one `createRequire` and `resolve(spec, { paths: [startDir, cwd] })`,

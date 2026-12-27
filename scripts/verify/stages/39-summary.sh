@@ -23,3 +23,6 @@ echo "    insert as well as about the value it is given. The JSON Schema output 
 echo "    in strict mode, agrees with Postgres wherever the zod output does, and speaks as a fifth"
 echo "    voice on every CHECK. Every tarball holds the files its manifest names and nothing from"
 echo "    the working tree, and every package npm is serving carries a provenance attestation."
+echo "    The effect and fast-check output is generated a second time in a project holding effect 4"
+echo "    and fast-check 5, typechecked there, and has to answer every pool value exactly as the"
+echo "    effect 3 output does, bar the differences that stage names."

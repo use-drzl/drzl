@@ -32,6 +32,7 @@ import {
   NUMERIC_CANON_NAME,
   NUMERIC_CANON_SOURCE,
   insertColumns,
+  installedVersion,
   isIntegerColumn,
   lengthCheckLabel,
   lengthMeasure,
@@ -109,14 +110,83 @@ const OPS: Record<ColumnCheck['operator'], string> = {
   '<>': '!==',
 };
 
-/** `Schema.filter` with a description, which is what a failing parse reports. */
-function filter(expr: string, description: string): string {
-  return `${NS}.filter((v) => ${expr}, { description: ${JSON.stringify(description)} })`;
+/** The effect major an emitted module is written against. */
+export type EffectVersion = 3 | 4;
+
+/**
+ * The spellings that differ between effect 3 and effect 4, and nothing else.
+ *
+ * effect 4 rewrote the Schema module rather than renaming it. A filter is a check attached with
+ * `.check()` instead of a pipe step, the variadic constructors take an array, the `FromSelf`
+ * schemas dropped the suffix, a decoding default is an `Effect`, and a failing filter reports its
+ * `expected` annotation where effect 3 reported its `description`. Every difference this generator
+ * meets is a member here, so the rendering below decides what each column means once and the
+ * dialect only spells it. The effect 4 facts each spelling rests on are asserted in
+ * `test/effect-4-contract.spec.ts`, against the real library.
+ */
+interface Dialect {
+  version: EffectVersion;
+  /** A predicate, failing as "Expected <message>". `param` names the value inside `expr`. */
+  filter(expr: string, message: string, param?: string): string;
+  /** A schema with checks attached, or exactly the schema it was given. */
+  checked(base: string, checks: string[]): string;
+  /** A numeric bound as a check. */
+  bound(op: BoundOp, value: string): string;
+  /** A bigint bound as a check, its value already carrying the `n`. */
+  bigintBound(op: '>=' | '<=', value: string): string;
+  /** A pattern check, from an expression that evaluates to a RegExp. */
+  pattern(regexp: string): string;
+  literal(values: string[]): string;
+  union(members: string[]): string;
+  tuple(members: string[]): string;
+  /** Exactly the two infinities, as one member of a union. */
+  infinities: string;
+  /** A `Date` instance that is not an Invalid Date. */
+  validDate: string;
+  uint8Array: string;
+  bigint: string;
+  /** A uuid column: the schema it starts from and the checks that start its list. */
+  uuid: { base: string; checks: string[] };
+  /** A key that may be missing or undefined on the way in and decodes as `value`. */
+  withDefault(expr: string, value: string): string;
+  /** The Standard Schema wrapper around an exported schema. */
+  standard(name: string): string;
+  /** The schema's static type replaced by `ref`, its runtime checks left exactly as they were. */
+  narrowed(expr: string, ref: string): string;
+  jsonPreamble: string;
 }
 
-/** Attach one or more pipe steps to a base schema, or leave it exactly as it was. */
-function piped(base: string, steps: string[]): string {
-  return steps.length ? `${base}.pipe(${steps.join(', ')})` : base;
+type BoundOp = '>=' | '>' | '<=' | '<';
+
+/** The effect 3 names of the four bounds, which effect 4 prefixes with `is`. */
+const BOUND_NAMES: Record<BoundOp, string> = {
+  '>=': 'greaterThanOrEqualTo',
+  '>': 'greaterThan',
+  '<=': 'lessThanOrEqualTo',
+  '<': 'lessThan',
+};
+
+const isBound = (op: BoundOp) => `is${BOUND_NAMES[op][0]!.toUpperCase()}${BOUND_NAMES[op].slice(1)}`;
+
+/** The dialect the module being rendered is written in. Set for the length of one render. */
+let D: Dialect;
+
+/** Whether the module being rendered names `Effect`, which only an effect 4 default does. */
+let usesEffect = false;
+
+/** A predicate with the message a failing parse reports, in the current dialect. */
+function filter(expr: string, message: string): string {
+  return D.filter(expr, message);
+}
+
+/** Attach checks to a base schema, or leave it exactly as it was. */
+function piped(base: string, checks: string[]): string {
+  return D.checked(base, checks);
+}
+
+/** One pipe step that is not a check, which both majors spell as `.pipe`. */
+function pipe(base: string, step: string): string {
+  return `${base}.pipe(${step})`;
 }
 
 /** Name of the recursive JSON schema emitted into a file that has any json column. */
@@ -147,7 +217,7 @@ const JSON_CONST = 'DrzlJsonValue';
  * encoded type from the first schema, which is the `Schema.Unknown` the guard is attached to, so
  * the union's encoded type really is `unknown` and claiming otherwise does not compile.
  */
-const JSON_PREAMBLE = `type ${JSON_CONST}Type =
+const JSON_PREAMBLE_3 = `type ${JSON_CONST}Type =
   | string
   | number
   | boolean
@@ -182,6 +252,108 @@ const ${JSON_CONST}: ${NS}.Schema<${JSON_CONST}Type, unknown> = ${NS}.suspend(()
 `;
 
 /**
+ * The same value space in effect 4, and the same two measurements.
+ *
+ * effect 4's `Schema.Record` still rebuilds its output, so a Date still reaches a check placed
+ * after it as `{}`. The guard therefore still runs first, on `Schema.Unknown`, and
+ * `Schema.decodeTo` is what carries the value on into the record now that `compose` is gone.
+ *
+ * `Schema.Codec` rather than `Schema.Schema`, because effect 4's `Schema<T>` declares its decoding
+ * services as `unknown`, and a struct holding one cannot be handed to `toStandardSchemaV1`.
+ */
+const JSON_PREAMBLE_4 = `type ${JSON_CONST}Type =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly ${JSON_CONST}Type[]
+  | { readonly [key: string]: ${JSON_CONST}Type };
+
+const ${JSON_CONST}: ${NS}.Codec<${JSON_CONST}Type, unknown> = ${NS}.suspend(() =>
+  ${NS}.Union([
+    ${NS}.String,
+    ${NS}.Finite,
+    ${NS}.Boolean,
+    ${NS}.Null,
+    ${NS}.Array(${JSON_CONST}),
+    // The plain-object test comes before the record, not after it. \`Schema.Record\` rebuilds its
+    // output, so a check placed after it inspects that new object and reports every input as
+    // plain. A Date sailed through: it has no own enumerable keys, so the record accepted it and
+    // rebuilt it as \`{}\`.
+    ${NS}.Unknown.check(
+      ${NS}.makeFilter(
+        (o) => {
+          if (typeof o !== 'object' || o === null || Array.isArray(o)) return false;
+          const p = Object.getPrototypeOf(o);
+          return p === Object.prototype || p === null;
+        },
+        { expected: 'a plain object' }
+      )
+    ).pipe(${NS}.decodeTo(${NS}.Record(${NS}.String, ${JSON_CONST})))
+  ])
+);
+`;
+
+const V3: Dialect = {
+  version: 3,
+  filter: (expr, message, param = 'v') =>
+    `${NS}.filter((${param}) => ${expr}, { description: ${JSON.stringify(message)} })`,
+  checked: (base, checks) => (checks.length ? `${base}.pipe(${checks.join(', ')})` : base),
+  bound: (op, value) => `${NS}.${BOUND_NAMES[op]}(${value})`,
+  bigintBound: (op, value) => `${NS}.${BOUND_NAMES[op]}BigInt(${value})`,
+  pattern: (regexp) => `${NS}.pattern(${regexp})`,
+  literal: (values) => `${NS}.Literal(${values.join(', ')})`,
+  union: (members) => `${NS}.Union(${members.join(', ')})`,
+  tuple: (members) => `${NS}.Tuple(${members.join(', ')})`,
+  // `Schema.Literal` holds an infinity in effect 3, since it compares with `===`.
+  infinities: `${NS}.Literal(Infinity, -Infinity)`,
+  validDate: `${NS}.ValidDateFromSelf`,
+  uint8Array: `${NS}.Uint8ArrayFromSelf`,
+  bigint: `${NS}.BigIntFromSelf`,
+  uuid: { base: `${NS}.UUID`, checks: [] },
+  withDefault: (expr, value) => `${NS}.optionalWith(${expr}, { default: () => ${value} })`,
+  standard: (name) => `${NS}.standardSchemaV1(${name})`,
+  narrowed: (expr, ref) => `${expr} as unknown as ${NS}.Schema<${ref}>`,
+  jsonPreamble: JSON_PREAMBLE_3,
+};
+
+const filter4 = (expr: string, message: string, param = 'v') =>
+  `${NS}.makeFilter((${param}) => ${expr}, { expected: ${JSON.stringify(message)} })`;
+
+const V4: Dialect = {
+  version: 4,
+  filter: filter4,
+  checked: (base, checks) => (checks.length ? `${base}.check(${checks.join(', ')})` : base),
+  bound: (op, value) => `${NS}.${isBound(op)}(${value})`,
+  bigintBound: (op, value) => `${NS}.${isBound(op)}BigInt(${value})`,
+  pattern: (regexp) => `${NS}.isPattern(${regexp})`,
+  literal: (values) =>
+    values.length === 1 ? `${NS}.Literal(${values[0]})` : `${NS}.Literals([${values.join(', ')}])`,
+  union: (members) => `${NS}.Union([${members.join(', ')}])`,
+  tuple: (members) => `${NS}.Tuple([${members.join(', ')}])`,
+  // A predicate, because effect 4's `Schema.Literal` throws at construction on a non-finite number.
+  infinities: `${NS}.Number.check(${filter4('v === Infinity || v === -Infinity', 'an infinity, which this column stores')})`,
+  // effect 4's `Schema.Date` is the instance check and refuses an Invalid Date, which is what
+  // effect 3 needed `ValidDateFromSelf` for.
+  validDate: `${NS}.Date`,
+  uint8Array: `${NS}.Uint8Array`,
+  bigint: `${NS}.BigInt`,
+  uuid: { base: `${NS}.String`, checks: [`${NS}.isUUID()`] },
+  withDefault: (expr, value) => {
+    usesEffect = true;
+    // Parenthesised when the expression ends in a cast, which `.pipe` would otherwise bind into.
+    const target = expr.includes(' as unknown as ') ? `(${expr})` : expr;
+    return `${target}.pipe(${NS}.withDecodingDefault(Effect.succeed(${value})))`;
+  },
+  standard: (name) => `${NS}.toStandardSchemaV1(${name})`,
+  // `Codec` rather than `Schema` for the reason the JSON preamble gives.
+  narrowed: (expr, ref) => `${expr} as unknown as ${NS}.Codec<${ref}>`,
+  jsonPreamble: JSON_PREAMBLE_4,
+};
+
+const DIALECTS: Record<EffectVersion, Dialect> = { 3: V3, 4: V4 };
+
+/**
  * The one expression a column whose type nothing can name emits, and the test for having emitted
  * it.
  *
@@ -196,8 +368,11 @@ const ${JSON_CONST}: ${NS}.Schema<${JSON_CONST}Type, unknown> = ${NS}.suspend(()
  *
  * What the union cannot repair, and what no arrangement here can, is stated in
  * `effect-api-contract.spec.ts`: a `Schema.Unknown` field accepts a *missing* key, because a
- * missing key reads as `undefined` and `Schema.Unknown` accepts `undefined`. So a column the
- * analyzer cannot type is optional in practice even on select. TypeBox is in the same position.
+ * missing key reads as `undefined` and `Schema.Unknown` accepts `undefined`. So under effect 3 a
+ * column the analyzer cannot type is optional in practice even on select. TypeBox is in the same
+ * position. effect 4 checks the key before the value, so the same field there requires the key,
+ * as the column does; `effect-4-contract.spec.ts` asserts it, and it is the one difference the
+ * gate's differential over the parity matrix finds between the two majors' output.
  */
 const UNKNOWN_EXPR = `${NS}.Unknown`;
 
@@ -219,7 +394,7 @@ function isUnknownExpr(expr: string): boolean {
  * encoding are the same question throughout.
  */
 function withNarrowedType(expr: string, ref: string): string {
-  return `${expr} as unknown as ${NS}.Schema<${ref}>`;
+  return D.narrowed(expr, ref);
 }
 
 /**
@@ -231,8 +406,10 @@ function withNarrowedType(expr: string, ref: string): string {
  * the `n` suffix and stays exact.
  */
 function numericBounds(c: Column, checks: ColumnCheck[]): string[] {
-  let lo = c.min !== undefined ? { fn: 'greaterThanOrEqualTo', value: c.min } : undefined;
-  let hi = c.max !== undefined ? { fn: 'lessThanOrEqualTo', value: c.max } : undefined;
+  let lo: { op: BoundOp; value: string } | undefined =
+    c.min !== undefined ? { op: '>=', value: c.min } : undefined;
+  let hi: { op: BoundOp; value: string } | undefined =
+    c.max !== undefined ? { op: '<=', value: c.max } : undefined;
 
   // A CHECK on this column replaces the end it narrows rather than sitting beside it. It cannot
   // widen: the declared range is the column's type, and no CHECK makes an int32 hold more. The
@@ -240,13 +417,11 @@ function numericBounds(c: Column, checks: ColumnCheck[]): string[] {
   // beside a predicate saying what the bound should have said is two things to read and one to
   // run.
   for (const k of checks.filter((x) => x.column === c.name && x.kind === 'number')) {
-    if (k.operator === '>=') lo = { fn: 'greaterThanOrEqualTo', value: k.value };
-    else if (k.operator === '>') lo = { fn: 'greaterThan', value: k.value };
-    else if (k.operator === '<=') hi = { fn: 'lessThanOrEqualTo', value: k.value };
-    else if (k.operator === '<') hi = { fn: 'lessThan', value: k.value };
+    if (k.operator === '>=' || k.operator === '>') lo = { op: k.operator, value: k.value };
+    else if (k.operator === '<=' || k.operator === '<') hi = { op: k.operator, value: k.value };
   }
 
-  return [lo, hi].filter(Boolean).map((x) => `${NS}.${x!.fn}(${x!.value})`);
+  return [lo, hi].filter((x) => x !== undefined).map((x) => D.bound(x.op, x.value));
 }
 
 /** Which checks `numericBounds` has already stated, so they are not also emitted as predicates. */
@@ -281,16 +456,14 @@ function foldedIntoBounds(c: Column, checks: ColumnCheck[]): Set<ColumnCheck> {
 function nonFiniteBranches(c: Column): string[] {
   const { nan, infinity } = nonFiniteAccepted(c);
   return [
-    ...(nan
-      ? [`${NS}.Number.pipe(${filter('Number.isNaN(v)', 'NaN, which this column stores')})`]
-      : []),
-    ...(infinity ? [`${NS}.Literal(Infinity, -Infinity)`] : []),
+    ...(nan ? [piped(`${NS}.Number`, [filter('Number.isNaN(v)', 'NaN, which this column stores')])] : []),
+    ...(infinity ? [D.infinities] : []),
   ];
 }
 
 function withNonFinite(c: Column, base: string): string {
   const branches = nonFiniteBranches(c);
-  return branches.length ? `${NS}.Union(${base}, ${branches.join(', ')})` : base;
+  return branches.length ? D.union([base, ...branches]) : base;
 }
 
 /**
@@ -319,16 +492,16 @@ function withNonFinite(c: Column, base: string): string {
  * number and not a date, since the `Date` range ends at +-8.64e15.
  */
 function dateExpr(mode: Mode, coerceDates: NonNullable<ValidationGenerateOptions['coerceDates']>) {
-  const plain = `${NS}.ValidDateFromSelf`;
+  const plain = D.validDate;
   if (coerceDates === 'none') return plain;
   const fromString = piped(`${NS}.String`, [
-    `${NS}.pattern(new RegExp(${JSON.stringify(COERCIBLE_DATE_STRING)}))`,
+    D.pattern(`new RegExp(${JSON.stringify(COERCIBLE_DATE_STRING)})`),
     filter(parsesToADate('new Date(v)'), 'a date the runtime can parse'),
   ]);
   const fromNumber = piped(`${NS}.Number`, [
     filter(parsesToADate('new Date(v)'), 'a date the runtime can parse'),
   ]);
-  const union = `${NS}.Union(${plain}, ${fromString}, ${fromNumber})`;
+  const union = D.union([plain, fromString, fromNumber]);
   if (coerceDates === 'all') return union;
   return mode === 'select' ? plain : union;
 }
@@ -488,9 +661,9 @@ function shapeExpr(c: Column, mode: Mode, replaced = false): string | undefined 
       // map it to anything, so guessing would reject the real value.
       return UNKNOWN_EXPR;
     case 'buffer':
-      return `${NS}.Uint8ArrayFromSelf`;
+      return D.uint8Array;
     case 'tuple':
-      return `${NS}.Tuple(${Array.from({ length: s.length }, () => `${NS}.Number`).join(', ')})`;
+      return D.tuple(Array.from({ length: s.length }, () => `${NS}.Number`));
     case 'numberObject':
       // The object modes of the same columns: `point({ mode: 'xy' })` returns `{ x, y }` and
       // `line({ mode: 'abc' })` returns `{ a, b, c }`. No exactness, because the column ignores an
@@ -506,7 +679,7 @@ function shapeExpr(c: Column, mode: Mode, replaced = false): string | undefined 
       // Both bounds for a Postgres `bit(n)`, only the ceiling for a Cockroach `varbit(n)`, which
       // is why the empty string has to keep passing on the varying form.
       return piped(`${NS}.String`, [
-        `${NS}.pattern(/^[01]*$/)`,
+        D.pattern('/^[01]*$/'),
         ...(s.length
           ? [
               s.exact
@@ -562,13 +735,13 @@ function exprForColumn(
     const values = set.values.map((v) =>
       set.kind === 'string' ? JSON.stringify(v) : wireNumberLiteral(c, v)
     );
-    return `${NS}.Literal(${values.join(', ')})`;
+    return D.literal(values);
   }
   // A parsed check compares the column against a scalar literal, which describes an element rather
   // than the array. Applied anyway, `CHECK (tags = 'x')` collapsed the whole column to a literal.
   if (c.arrayDimensions) checks = [];
   if (c.enumValues && c.enumValues.length) {
-    return `${NS}.Literal(${c.enumValues.map((v) => JSON.stringify(v)).join(', ')})`;
+    return D.literal(c.enumValues.map((v) => JSON.stringify(v)));
   }
 
   // An equality pins the value outright, so it supersedes every other constraint on the column.
@@ -577,7 +750,9 @@ function exprForColumn(
   // canonical compare there.
   const eq = checks.find((k) => k.column === c.name && k.operator === '=');
   if (eq && !c.shape && comparisonWire(c) !== 'numeric-string') {
-    return `${NS}.Literal(${eq.kind === 'string' ? JSON.stringify(eq.value) : wireNumberLiteral(c, eq.value)})`;
+    return D.literal([
+      eq.kind === 'string' ? JSON.stringify(eq.value) : wireNumberLiteral(c, eq.value),
+    ]);
   }
 
   const rest = [...checkSteps(c, checks), ...lengthSteps(c, lengths)];
@@ -587,12 +762,18 @@ function exprForColumn(
       // A constraint for any format the database enforces. `Schema.UUID` agrees with the pattern
       // the other generators carry on every probe, including the nil uuid and an uppercase one,
       // so the built-in is used rather than a hand-written copy of it.
-      const base = c.format === 'uuid' ? `${NS}.UUID` : `${NS}.String`;
+      const uuid = c.format === 'uuid';
+      const base = uuid ? D.uuid.base : `${NS}.String`;
       const pattern =
-        c.format && c.format !== 'uuid' && COLUMN_FORMATS[c.format]
-          ? [`${NS}.pattern(new RegExp(${JSON.stringify(COLUMN_FORMATS[c.format])}))`]
+        c.format && !uuid && COLUMN_FORMATS[c.format]
+          ? [D.pattern(`new RegExp(${JSON.stringify(COLUMN_FORMATS[c.format])})`)]
           : [];
-      return piped(base, [...pattern, ...capSteps(c, mode), ...rest]);
+      return piped(base, [
+        ...(uuid ? D.uuid.checks : []),
+        ...pattern,
+        ...capSteps(c, mode),
+        ...rest,
+      ]);
     }
     case 'number': {
       // `Schema.Finite` and not `Schema.Number`: see `withNonFinite` for why the constraint is
@@ -603,9 +784,9 @@ function exprForColumn(
     case 'bigint':
       // The `n` suffix keeps a 64 bit bound exact. Written as a plain number it would round the
       // moment it was parsed: 9223372036854775807 becomes 9223372036854775808.
-      return piped(`${NS}.BigIntFromSelf`, [
-        ...(c.min !== undefined ? [`${NS}.greaterThanOrEqualToBigInt(${c.min}n)`] : []),
-        ...(c.max !== undefined ? [`${NS}.lessThanOrEqualToBigInt(${c.max}n)`] : []),
+      return piped(D.bigint, [
+        ...(c.min !== undefined ? [D.bigintBound('>=', `${c.min}n`)] : []),
+        ...(c.max !== undefined ? [D.bigintBound('<=', `${c.max}n`)] : []),
         ...rest,
       ]);
     case 'boolean':
@@ -613,7 +794,7 @@ function exprForColumn(
     case 'Date':
       return dateExpr(mode, coerceDates);
     case 'Uint8Array':
-      return `${NS}.Uint8ArrayFromSelf`;
+      return D.uint8Array;
     case 'any':
       return UNKNOWN_EXPR;
     default:
@@ -669,7 +850,7 @@ function renderField(
   // and `null & { ... }` is `never`, so branding a schema that already admits null deletes the
   // null arm from the inferred type while decoding keeps accepting it. This order infers
   // `(number & Brand<'users.id'>) | null`, which is what the column is.
-  if (brand) expr = piped(expr, [`${NS}.brand(${JSON.stringify(brand)})`]);
+  if (brand) expr = pipe(expr, `${NS}.brand(${JSON.stringify(brand)})`);
 
   if (c.nullable && !isUnknownExpr(expr)) expr = `${NS}.NullOr(${expr})`;
 
@@ -687,9 +868,7 @@ function renderField(
   // Only on insert. On update an absent key means "do not touch this column", so filling a default
   // in would write a value the caller never asked for.
   const wantsDefault = mode === 'insert' && applyDefault && c.defaultValue !== undefined;
-  if (wantsDefault) {
-    return `${NS}.optionalWith(${expr}, { default: () => ${JSON.stringify(c.defaultValue)} })`;
-  }
+  if (wantsDefault) return D.withDefault(expr, JSON.stringify(c.defaultValue));
   if (mode === 'update' || c.nullable || c.hasDefault) return `${NS}.optional(${expr})`;
   return expr;
 }
@@ -761,7 +940,7 @@ function rowSteps(rows: RowCheck[], cols: Column[]): string[] {
         const rt = `o[${JSON.stringify(r.right)}]`;
         const msg = `${r.name ? `${r.name}: ` : ''}${r.left} ${r.operator} ${r.right}`;
         // Null on either side means SQL never applied the comparison, so neither does this.
-        return `${NS}.filter((o) => ${l} == null || ${rt} == null || ${l} ${OPS[r.operator]} ${rt}, { description: ${JSON.stringify(msg)} })`;
+        return D.filter(`${l} == null || ${rt} == null || ${l} ${OPS[r.operator]} ${rt}`, msg, 'o');
       })
   );
 }
@@ -885,7 +1064,7 @@ function renderNestedSchemas(
     out.push(
       `export const ${name} = ${expr};\n\n` +
         `export type ${tname} = ${NS}.Schema.Type<typeof ${name}>;\n\n` +
-        `export const ${STANDARD_PREFIX}${name} = ${NS}.standardSchemaV1(${name});`
+        `export const ${STANDARD_PREFIX}${name} = ${D.standard(name)};`
     );
   }
   return out.length ? `\n${out.join('\n\n')}\n` : '';
@@ -913,7 +1092,27 @@ function nestedPlansFor(
   return out;
 }
 
+/**
+ * One table's module, written against the given effect major.
+ *
+ * The dialect is set for the length of this synchronous call and restored after it, so nothing
+ * that renders can observe another table's major.
+ */
 function renderTableSchemas(
+  version: EffectVersion,
+  ...args: Parameters<typeof renderTableModule>
+): string {
+  const previous = D;
+  D = DIALECTS[version];
+  usesEffect = false;
+  try {
+    return renderTableModule(...args);
+  } finally {
+    D = previous;
+  }
+}
+
+function renderTableModule(
   table: Table,
   affix: ResolvedAffix,
   coerceDates: NonNullable<ValidationGenerateOptions['coerceDates']>,
@@ -963,7 +1162,7 @@ function renderTableSchemas(
       // The wrapper is the only one that carries a `~standard`, which is what a tRPC or oRPC route
       // requires; a bare Struct has none, measured. Neither substitutes for the other, and the
       // wrapper is one call whose cost was measured at 24 microseconds per thousand.
-      `export const ${STANDARD_PREFIX}${name} = ${NS}.standardSchemaV1(${name});`
+      `export const ${STANDARD_PREFIX}${name} = ${D.standard(name)};`
     );
   });
 
@@ -1049,8 +1248,11 @@ function renderTableSchemas(
     ? `\n${NUMERIC_CANON_SOURCE}`
     : '';
 
+  // Read after every block above has rendered, since a default anywhere in them is what sets it.
+  const effectImport = usesEffect ? `import * as Effect from 'effect/Effect';\n` : '';
+
   return `import * as ${NS} from 'effect/Schema';
-${schemaImport}${needsJson ? `\n${JSON_PREAMBLE}` : ''}${canonPreamble}
+${effectImport}${schemaImport}${needsJson ? `\n${D.jsonPreamble}` : ''}${canonPreamble}
 ${blocks.join('\n\n')}
 ${brandCode}${nestedCode}${duplicates}`;
 }
@@ -1066,6 +1268,40 @@ export interface EffectGenerateOptions extends ValidationGenerateOptions {
    * generated code ships in the consumer's bundle.
    */
   duplicateFinder?: boolean;
+  /**
+   * The effect major the emitted modules call: `3` or `4`.
+   *
+   * Read from the `effect` the project has installed when this is unset, resolved from the output
+   * directory and then the working directory, and `3` when none is installed. effect 4 rewrote the
+   * Schema module, so the two majors need different code for the same constraints, and the major
+   * that is installed is the one whose code runs.
+   */
+  effectVersion?: EffectVersion;
+}
+
+/**
+ * The effect major to write for: the option when it is set, otherwise the installed major.
+ *
+ * A major this generator does not know is written for the nearest one it does, with a warning,
+ * rather than refused, so a new effect release degrades into a visible message instead of a
+ * failed generate.
+ */
+export function resolveEffectVersion(
+  option: EffectVersion | undefined,
+  anchors: string[],
+  warn: (message: string) => void = console.warn
+): EffectVersion {
+  if (option === 3 || option === 4) return option;
+  const installed = installedVersion('effect', anchors);
+  if (installed === undefined) return 3;
+  const major = Number.parseInt(installed, 10);
+  if (major === 3 || major === 4) return major;
+  const nearest: EffectVersion = major > 4 ? 4 : 3;
+  warn(
+    `[drzl] effect ${installed} is installed, and the effect generator writes for effect 3 or 4. ` +
+      `Writing for effect ${nearest}; set effectVersion to choose.`
+  );
+  return nearest;
 }
 
 export class EffectGenerator implements ValidationRenderer<EffectGenerateOptions> {
@@ -1110,9 +1346,11 @@ export class EffectGenerator implements ValidationRenderer<EffectGenerateOptions
     // points at and no single table knows that.
     const brands = buildBrandPlan(this.analysis.tables, opts.branded);
     for (const note of brands?.notes ?? []) console.warn(`[drzl] ${note}`);
+    const version = resolveEffectVersion(opts.effectVersion, [out, process.cwd()]);
     for (const table of this.analysis.tables) {
       const filePath = path.join(out, moduleFileName(table.tsName, fileSuffix));
       const code = renderTableSchemas(
+        version,
         table,
         affix,
         coerceDates,
@@ -1142,8 +1380,10 @@ export class EffectGenerator implements ValidationRenderer<EffectGenerateOptions
     return files;
   }
 
+  /** One table's module, for effect 3 unless `effectVersion` says otherwise. Reads no installs. */
   renderTable(table: Table, opts?: EffectGenerateOptions) {
     return renderTableSchemas(
+      opts?.effectVersion === 4 ? 4 : 3,
       table,
       resolveAffix(opts),
       opts?.coerceDates ?? 'input',

@@ -12,3 +12,9 @@ EFFECT_SPEC="${EFFECT_SPEC:-effect@^3.22.1}"
 EFFECT_PLATFORM_SPEC="${EFFECT_PLATFORM_SPEC:-@effect/platform@^0.97.1}"
 FAST_CHECK_SPEC="${FAST_CHECK_SPEC:-fast-check@^4.9.0}"
 ARKTYPE_SPEC="${ARKTYPE_SPEC:-arktype@^2.1.0}"
+
+# The newer majors the effect and fast-check generators also write for, which the next-majors stage
+# installs into a second project. The nightly sets both to `latest`, so the next major after these
+# surfaces there rather than on a pull request.
+EFFECT_NEXT_SPEC="${EFFECT_NEXT_SPEC:-effect@^4.2.2}"
+FAST_CHECK_NEXT_SPEC="${FAST_CHECK_NEXT_SPEC:-fast-check@^5.0.1}"

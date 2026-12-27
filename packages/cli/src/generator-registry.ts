@@ -385,7 +385,8 @@ export const GENERATORS: readonly GeneratorEntry[] = [
     load: () => import('@drzl/generator-effect'),
     construct: (m, analysis) => new m.EffectGenerator(analysis),
     outputDir: (g) => g.path ?? VALIDATOR_DEFAULT_DIRS.effect,
-    options: (g, cfg, ctx) => validationOptions(g, cfg, ctx.outDir, { schemaTypes: true }),
+    options: (g, cfg, ctx) =>
+      validationOptions(g, cfg, ctx.outDir, { schemaTypes: true, effectVersion: true }),
   },
   {
     kind: 'json-schema',

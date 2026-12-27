@@ -17,9 +17,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SchemaAnalyzer } from '@drzl/analyzer';
 import { EffectGenerator } from '../src/index';
-import { accepts } from './fixtures';
+import { accepts, scratchRoot } from './fixtures';
 
-const DIR = path.join(__dirname, '.tmp-bigint-string-format');
+const DIR = path.join(await scratchRoot(), '.tmp-bigint-string-format');
 
 const PG_SCHEMA = `
   import { pgTable, bigint } from 'drizzle-orm-v1/pg-core';

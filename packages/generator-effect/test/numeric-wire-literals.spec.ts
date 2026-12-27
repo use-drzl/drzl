@@ -9,15 +9,12 @@
  * same vehicle the character caps use.
  */
 import { describe, it, expect } from 'vitest';
-import * as Schema from 'effect/Schema';
-import * as Either from 'effect/Either';
 import { EffectGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { accepts as RUN, scratchRoot } from './fixtures';
 
-const RUN = (schema: any, input: unknown) =>
-  Either.isRight(Schema.decodeUnknownEither(schema as Schema.Schema<unknown>)(input));
 
 const col = (name: string, over: Partial<Column> = {}): Column =>
   ({
@@ -71,7 +68,7 @@ async function emit(
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-numeric-wire');
+  const dir = path.join(await scratchRoot(), '.tmp-numeric-wire');
   await fs.mkdir(dir, { recursive: true });
   await new EffectGenerator(analysis).generate({ outDir: dir } as never);
   const text = await fs.readFile(path.join(dir, 't.effect.ts'), 'utf8');

@@ -57,11 +57,11 @@ constraints come from the analysis directly.
 One module per table, plus a barrel keying them by table:
 
 ```ts
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { productsArbitrary } from './arbitraries';
 
-test('a discount never inverts the margin', () => {
-  fc.assert(
+test('a discount never inverts the margin', async () => {
+  await fc.assert(
     fc.property(productsArbitrary, (row) => {
       const discounted = applyDiscount(row);
       return discounted.price > discounted.cost;
@@ -72,6 +72,11 @@ test('a discount never inverts the margin', () => {
 
 Every row drawn is one the database would accept, so a failure is a failure of your code rather than
 of the fixture.
+
+The emitted modules work with fast-check 4 and 5. They import `fast-check` as a namespace, since
+fast-check 5 has no default export, and they call nothing that changed between the two. Your own
+tests may need the same two changes the example above shows: fast-check 5 made `fc.assert` and
+`fc.sample` asynchronous, so await them, which is harmless on fast-check 4.
 
 ## How each constraint is expressed
 

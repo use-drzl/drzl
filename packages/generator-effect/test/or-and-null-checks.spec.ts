@@ -15,12 +15,9 @@ import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { EffectGenerator } from '../src/index';
-import * as Either from 'effect/Either';
-import * as Schema from 'effect/Schema';
+import { accepts as RUN, scratchRoot } from './fixtures';
 
 const SUFFIX = '.effect.ts';
-const RUN = (schema: any, input: unknown) =>
-  Either.isRight(Schema.decodeUnknownEither(schema as Schema.Schema<unknown>)(input));
 
 const col = (name: string, over: Partial<Column> = {}): Column =>
   ({
@@ -46,7 +43,7 @@ async function schemasFor(
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-ornull');
+  const dir = path.join(await scratchRoot(), '.tmp-ornull');
   await fs.mkdir(dir, { recursive: true });
   await new EffectGenerator(analysis).generate({ outDir: dir } as never);
   // Unique per call: the module cache is process-global.

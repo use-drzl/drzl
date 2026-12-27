@@ -7,7 +7,7 @@
  * emits both forms, and these tests pin what each one is for.
  */
 import { describe, it, expect } from 'vitest';
-import { accepts, analysisOf, col, emit, emitText, table } from './fixtures';
+import { accepts, analysisOf, col, EFFECT_MAJOR, emit, emitText, table } from './fixtures';
 
 type Standard = {
   '~standard': {
@@ -45,11 +45,17 @@ describe('every schema is emitted twice', () => {
   });
 
   it('the bare form keeps `fields`, which is what composes', async () => {
-    // `Schema.pick`, `Schema.omit` and spreading into a wider Struct all read `fields`, and the
-    // wrapper does not have it. That is the whole reason both are exported rather than only one.
+    // `Schema.pick`, `Schema.omit` and spreading into a wider Struct all read `fields`. effect 3's
+    // wrapper does not have it, which is the reason both are exported rather than only one.
+    // effect 4's `toStandardSchemaV1` returns a schema that keeps them, and it is still a separate
+    // object: the bare form carries no `~standard`, so a route that needs one still needs the
+    // wrapper.
     const m = await emit(analysisOf([table('t', [col('n')])]));
     expect((m.SelecttSchema as { fields?: unknown }).fields).toBeDefined();
-    expect((m.StandardSelecttSchema as { fields?: unknown }).fields).toBeUndefined();
+    const wrapperFields = (m.StandardSelecttSchema as { fields?: unknown }).fields;
+    if (EFFECT_MAJOR === 4) expect(wrapperFields).toBeDefined();
+    else expect(wrapperFields).toBeUndefined();
+    expect('~standard' in (m.SelecttSchema as object)).toBe(false);
   });
 
   it('a row-level check survives into the wrapper', async () => {

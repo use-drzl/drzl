@@ -14,9 +14,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SchemaAnalyzer } from '@drzl/analyzer';
 import { EffectGenerator } from '../src/index';
-import { accepts } from './fixtures';
+import { accepts, scratchRoot } from './fixtures';
 
-const DIR = path.join(__dirname, '.tmp-unsigned-int-ranges');
+const DIR = path.join(await scratchRoot(), '.tmp-unsigned-int-ranges');
 
 const SCHEMA = `
   import { mysqlTable, int, bigint, serial } from 'drizzle-orm-v1/mysql-core';

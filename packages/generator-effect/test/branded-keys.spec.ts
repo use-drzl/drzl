@@ -19,6 +19,7 @@ import type { Analysis, Column, Table } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { decoded, scratchRoot } from './fixtures';
 
 const col = (name: string, over: Partial<Column> = {}): Column =>
   ({
@@ -57,7 +58,7 @@ const analysis = (): Analysis => ({
 });
 
 async function emit(opts: Record<string, unknown>): Promise<Record<string, string>> {
-  const dir = await fs.mkdtemp(path.join(__dirname, '.tmp-branded-'));
+  const dir = await fs.mkdtemp(path.join(await scratchRoot(), '.tmp-branded-'));
   await new EffectGenerator(analysis()).generate({ outDir: dir, ...opts } as never);
   const out: Record<string, string> = {};
   for (const t of TABLES) {
@@ -141,7 +142,7 @@ describe('what the emitted schema says', () => {
 describe('what the emitted schema does', () => {
   /** Emit into the package so the validator resolves, then import the modules and use them. */
   async function load(branded: boolean) {
-    const dir = path.join(__dirname, '.tmp-branded-run');
+    const dir = path.join(await scratchRoot(), '.tmp-branded-run');
     await fs.mkdir(dir, { recursive: true });
     await new EffectGenerator(analysis()).generate({
       outDir: dir,
@@ -162,18 +163,13 @@ describe('what the emitted schema does', () => {
     // would be a validation change wearing a type feature's name.
     const branded = await load(true);
     const plain = await load(false);
-    const S = await import('effect/Schema');
     const row = { id: 7, authorId: 3, editorId: null, title: 'x' };
-    expect(S.decodeUnknownSync(branded.posts.SelectpostsSchema)(row)).toEqual(
-      S.decodeUnknownSync(plain.posts.SelectpostsSchema)(row)
+    expect(decoded(branded.posts.SelectpostsSchema, row)).toEqual(
+      decoded(plain.posts.SelectpostsSchema, row)
     );
-    const decoded = S.decodeUnknownSync(branded.posts.SelectpostsSchema)(row) as {
-      authorId: number;
-    };
-    expect(decoded.authorId).toBe(3);
-    expect(() =>
-      S.decodeUnknownSync(branded.posts.SelectpostsSchema)({ ...row, authorId: 'no' })
-    ).toThrow();
+    const read = decoded(branded.posts.SelectpostsSchema, row) as { authorId: number };
+    expect(read.authorId).toBe(3);
+    expect(() => decoded(branded.posts.SelectpostsSchema, { ...row, authorId: 'no' })).toThrow();
   });
 });
 
@@ -247,7 +243,7 @@ let diagnostics: Diagnostic[] = [];
 let rawOutput = '';
 
 beforeAll(async () => {
-  const dir = path.join(__dirname, '.tmp-branded-types');
+  const dir = path.join(await scratchRoot(), '.tmp-branded-types');
   await fs.rm(dir, { recursive: true, force: true });
   await fs.mkdir(dir, { recursive: true });
 

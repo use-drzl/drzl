@@ -19,22 +19,34 @@ export default {
 
 ## Which Effect
 
-`effect` 3.x, imported as `effect/Schema` from the core package.
+`effect` 3.x or 4.x, imported as `effect/Schema` from the core package. The generator writes for
+the major your project has installed: it looks for `node_modules/effect` above the output
+directory, then above the working directory, and writes for effect 3 when it finds neither. Set
+`effectVersion` to choose, for example to generate before installing:
+
+```ts
+{ kind: 'effect', path: 'src/validators/effect', effectVersion: 4 }
+```
+
+effect 4 rewrote the Schema module rather than renaming it, so the same table produces different
+code in each major: a constraint is a `.check(...)` rather than a `.pipe(...)` step, a set of
+literals is `Schema.Literals([...])`, a date is `Schema.Date` rather than
+`Schema.ValidDateFromSelf`, a default is `Schema.withDecodingDefault(Effect.succeed(...))`, and the
+Standard Schema wrapper is `Schema.toStandardSchemaV1`. Both outputs accept and refuse the same
+values, which this package's test suite checks by running every behavioural spec once against each
+major.
 
 Not `@effect/schema`. That standalone package stopped at 0.75.5 and predates Schema moving into
-core, so it is not a target.
-
-Not the 4.0 beta either. `effect@4` exists only as `4.0.0-beta.*`, and everything this generator
-emits was measured against 3.x. The floor is **3.13.0**, which is where `Schema.standardSchemaV1`
+core, so it is not a target. The floor is **3.13.0**, which is where `Schema.standardSchemaV1`
 first appears; 3.12.0 does not have it.
 
 ::: warning `effect` is an optional peer
-It is the one validation generator here whose validator peer is optional, and that is deliberate.
-`drizzle-orm@1.0.0-rc.4` declares its own optional peer on `effect` as
-`>=4.0.0-beta.83 || >=4.0.0`, so drizzle's first-party effect module targets the 4.0 beta while
-this generator targets 3.x, and the two ranges do not overlap. npm installs a _required_ peer
-automatically, so declaring one made `npm install @drzl/cli drizzle-orm@1.0.0-rc.4` fail with
-`ERESOLVE` for everyone, not only for users of this generator.
+It is the one validation generator here whose validator peer is optional, and that is deliberate:
+the CLI depends on this generator, and npm installs a _required_ peer automatically, so a required
+one would put `effect` into every project that installs the CLI. It also made
+`npm install @drzl/cli drizzle-orm@1.0.0-rc.4` fail with `ERESOLVE` for everyone while this
+generator wrote for effect 3 alone, because drizzle-orm v1 declares its own optional peer on
+`effect` as `>=4.0.0-beta.83 || >=4.0.0`.
 
 Install `effect` yourself alongside it:
 
@@ -64,6 +76,28 @@ export const SelectpeopleSchema = Schema.Struct({
 export type SelectpeopleOutput = Schema.Schema.Type<typeof SelectpeopleSchema>;
 
 export const StandardSelectpeopleSchema = Schema.standardSchemaV1(SelectpeopleSchema);
+```
+
+The same table for effect 4:
+
+```ts
+import * as Schema from 'effect/Schema';
+
+export const SelectpeopleSchema = Schema.Struct({
+  id: Schema.Int.check(
+    Schema.isGreaterThanOrEqualTo(-2147483648),
+    Schema.isLessThanOrEqualTo(2147483647)
+  ),
+  name: Schema.String.check(
+    Schema.makeFilter((v) => [...v].length <= 50, { expected: 'at most 50 characters' })
+  ),
+  age: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(18))),
+  bio: Schema.NullOr(Schema.String),
+});
+
+export type SelectpeopleOutput = Schema.Schema.Type<typeof SelectpeopleSchema>;
+
+export const StandardSelectpeopleSchema = Schema.toStandardSchemaV1(SelectpeopleSchema);
 ```
 
 `age >= 18` there is a CHECK constraint from the schema, folded into the column's lower bound.

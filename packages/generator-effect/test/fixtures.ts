@@ -9,9 +9,69 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Analysis, Column, Relation, Table } from '@drzl/analyzer';
-import * as Either from 'effect/Either';
-import * as Schema from 'effect/Schema';
 import { EffectGenerator } from '../src/index';
+
+/**
+ * The effect major this run measures, set per project in `vitest.config.ts`.
+ *
+ * Every behavioural spec runs once per major. Nothing passes `effectVersion`: the emitted files land
+ * where `effect` resolves to the major under test, so the generator's own detection picks it, and a
+ * detection that picked wrong would put effect 3 code in front of effect 4 and fail here.
+ */
+export const EFFECT_MAJOR: 3 | 4 = process.env.DRZL_EFFECT_MAJOR === '4' ? 4 : 3;
+
+const pkgRoot = path.resolve(import.meta.dirname, '..');
+
+/**
+ * The directory emitted modules are written under for this run's major.
+ *
+ * For effect 3 that is `test/` itself, which resolves the package's own `effect`. For effect 4 it is
+ * `test/.tmp-effect4`, beside a `node_modules/effect` link to the `effect-4` alias, so both Node's
+ * resolver and `tsc` meet effect 4 first. Ignored by the repository's `test/.tmp-*` rule.
+ */
+export async function scratchRoot(): Promise<string> {
+  if (EFFECT_MAJOR === 3) return import.meta.dirname;
+  const root = path.join(pkgRoot, 'test', '.tmp-effect4');
+  const link = path.join(root, 'node_modules', 'effect');
+  const target = path.join(pkgRoot, 'node_modules', 'effect-4');
+  await fs.mkdir(path.dirname(link), { recursive: true });
+  // Spec files run in parallel workers and each one asks for the link.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.symlink(target, link, 'dir');
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+      if ((await fs.readlink(link)) === target) break;
+      if (attempt > 0) throw e;
+      await fs.rm(link, { force: true });
+    }
+  }
+  return root;
+}
+
+type Decoded = { ok: true; value: unknown } | { ok: false };
+
+/**
+ * Decoding through the same copy of effect the emitted module imports. A schema built by one copy
+ * and decoded by another would test effect's tolerance of itself rather than the emitted module.
+ */
+const decode: (schema: unknown, value: unknown) => Decoded = await (async () => {
+  if (EFFECT_MAJOR === 4) {
+    const S = await import('effect-4/Schema');
+    const Exit = await import('effect-4/Exit');
+    return (schema: unknown, value: unknown): Decoded => {
+      const exit = S.decodeUnknownExit(schema as never)(value);
+      return Exit.isSuccess(exit) ? { ok: true, value: exit.value } : { ok: false };
+    };
+  }
+  const S = await import('effect/Schema');
+  const Either = await import('effect/Either');
+  return (schema: unknown, value: unknown): Decoded => {
+    const r = S.decodeUnknownEither(schema as never)(value);
+    return Either.isRight(r) ? { ok: true, value: r.right } : { ok: false };
+  };
+})();
 
 export const col = (name: string, over: Partial<Column> = {}): Column =>
   ({
@@ -55,7 +115,7 @@ let seq = 0;
  * quotes and every assertion about the emitted text fails on punctuation.
  */
 async function workDir(): Promise<string> {
-  return fs.mkdtemp(path.join(import.meta.dirname, '.tmp-run-'));
+  return fs.mkdtemp(path.join(await scratchRoot(), '.tmp-run-'));
 }
 
 /**
@@ -113,14 +173,13 @@ export async function emitText(
 }
 
 /** Whether a schema accepts a value, as a boolean, with no Effect vocabulary at the call site. */
-export const accepts = (schema: unknown, value: unknown): boolean =>
-  Either.isRight(Schema.decodeUnknownEither(schema as Schema.Schema<unknown>)(value));
+export const accepts = (schema: unknown, value: unknown): boolean => decode(schema, value).ok;
 
 /** What a schema returns for a value it accepts, for the tests about defaults. */
 export const decoded = (schema: unknown, value: unknown): unknown => {
-  const r = Schema.decodeUnknownEither(schema as Schema.Schema<unknown>)(value);
-  if (Either.isLeft(r)) throw new Error(`rejected: ${JSON.stringify(value)}`);
-  return r.right;
+  const r = decode(schema, value);
+  if (!r.ok) throw new Error(`rejected: ${JSON.stringify(value)}`);
+  return r.value;
 };
 
 export { workDir };
