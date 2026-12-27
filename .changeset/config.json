@@ -1,7 +1,7 @@
 {
   "$schema": "https://unpkg.com/@changesets/config/schema.json",
   "changelog": "@changesets/cli/changelog",
-  "commit": ["../scripts/changeset-commit.cjs", { "skipCI": "version" }],
+  "commit": "../scripts/changeset-commit.cjs",
   "fixed": [],
   "linked": [["@drzl/generator-orpc", "@drzl/template-orpc-service", "@drzl/template-standard"]],
   "access": "public",

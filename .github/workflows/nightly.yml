@@ -18,12 +18,13 @@ permissions:
 jobs:
   # Cheap, always runs, and it is the only job that answers "did upstream move at all". It stays
   # useful even on a day when the two expensive jobs below cannot run.
-  # A version bump that reached master and never published. The release PR is authored by
-  # github-actions[bot], so squash-merging it produces a bot-authored commit, and GitHub's
-  # recursion guard means no workflow fires: the versions land on master, nothing reaches the
-  # registry, and the only symptom is silence. That happened on 2026-08-10 and went unnoticed for
-  # forty minutes, during which npm install of the CLI was broken for an unrelated reason nobody
-  # could see past.
+  # A version bump that reached master and never published. The release PR's commit message used
+  # to carry [skip ci], a squash merge copied it onto master, and GitHub then started no push
+  # workflow for that commit, release.yml included: the versions landed on master, nothing reached
+  # the registry, and the only symptom was silence. That happened on 2026-08-10 and went unnoticed
+  # for forty minutes, during which npm install of the CLI was broken for an unrelated reason
+  # nobody could see past. scripts/changeset-commit.cjs no longer writes the marker; this job
+  # still catches a release that fails to run for any other reason.
   #
   # Cheap to detect: master's package versions against what the registry serves. If master is
   # ahead and no release run exists for that commit, the release never ran and a workflow_dispatch
@@ -101,13 +102,13 @@ jobs:
           done
 
           if [ "$behind" = 1 ]; then
-            echo "::error title=release never published::master carries versions the registry does not have. A squash-merged release PR is bot-authored, so no workflow fires. Recover with: gh workflow run release.yml --ref master -f dry_run=false"
+            echo "::error title=release never published::master carries versions the registry does not have, and no release run published them. Recover with: gh workflow run release.yml --ref master -f dry_run=false"
             {
               echo "### A release landed on master and never published"
               echo
-              echo "The versions above are on master and not on npm. The usual cause is a release"
-              echo "pull request merged by squash: the commit is authored by github-actions[bot],"
-              echo "so no workflow runs."
+              echo "The versions above are on master and not on npm. Look for a Release run on this"
+              echo "commit: none means the push started no workflow, which a [skip ci] in the commit"
+              echo "message does, and a failed one means the release broke before it published."
               echo
               echo "Recover with a manual dispatch of release.yml, dry_run false."
             } >> "$GITHUB_STEP_SUMMARY"
