@@ -22,13 +22,12 @@
  * import rather than validating loosely, so "the source looks right" is not enough. The last case
  * says at its own site why it is the exception.
  */
-import { describe, it, expect } from 'vitest';
+import { afterAll, describe, it, expect } from 'vitest';
 import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 
 const INT64_MIN = '-9223372036854775808';
 const INT64_MAX = '9223372036854775807';
@@ -59,7 +58,10 @@ async function schemasFor(
     relations: [],
     issues: [],
   };
-  const outDir = await fs.mkdtemp(path.join(os.tmpdir(), 'drzl-atbig-'));
+  // Under the scratch root rather than the system temp directory, so the emitted `import 'arktype'`
+  // resolves to the copy this run measures instead of whatever `NODE_PATH` happens to reach.
+  const outDir = await fs.mkdtemp(path.join(await scratchRoot(), '.tmp-atbig-'));
+  emitted.push(outDir);
   await new ArkTypeGenerator(analysis).generate({
     outDir,
     applyDefaults: opts.applyDefaults ?? false,
@@ -71,6 +73,11 @@ async function schemasFor(
   // load, and says why.
   return { source, load: () => import(file) };
 }
+
+const emitted: string[] = [];
+afterAll(async () => {
+  await Promise.all(emitted.map((d) => fs.rm(d, { recursive: true, force: true })));
+});
 
 const ok = (schema: any, value: unknown) => !(schema({ n: value }) instanceof type.errors);
 

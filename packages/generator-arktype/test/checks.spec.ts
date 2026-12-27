@@ -139,7 +139,7 @@ describe('the emitted expressions are ones arktype accepts', () => {
       if (m) shape[m[1]] = JSON.parse(m[2]);
     }
     expect(Object.keys(shape), `parsed nothing from:\n${body}`).toHaveLength(3);
-    const { type } = await import('arktype');
+    const { type } = await import('./fixtures');
     const T = type(shape as never);
     const isErr = (r: unknown) =>
       (r as { constructor?: { name?: string } })?.constructor?.name?.includes('Errors');
@@ -161,14 +161,15 @@ describe('a bound with no opposite bound', () => {
     const t = await typeOf(col('n', { dbType: 'DOUBLE PRECISION' }), [
       { name: 'positive', expression: 'n > 0' },
     ]);
-    expect(t).toBe('number > 0');
+    // The open side keeps the infinity an unstated column has always taken; see `unstatedInfinities`.
+    expect(t).toBe('number > 0 | number.Infinity');
   });
 
   it('writes a lone upper bound the same way', async () => {
     const t = await typeOf(col('n', { dbType: 'DOUBLE PRECISION' }), [
       { name: 'small', expression: 'n <= 10' },
     ]);
-    expect(t).toBe('number <= 10');
+    expect(t).toBe('number <= 10 | number.NegativeInfinity');
   });
 
   it('still pairs them when both are present', async () => {

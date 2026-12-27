@@ -19,7 +19,7 @@ import { promisify } from 'node:util';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { type as arkType } from 'arktype';
+import { scratchRoot, type as arkType } from './fixtures';
 import type { Analysis, Column, Relation, Table } from '@drzl/analyzer';
 import { ArkTypeGenerator } from '../src/index';
 
@@ -94,7 +94,7 @@ async function emit(
   opts: Record<string, unknown>,
   which = 'users'
 ): Promise<{ mod: Record<string, any>; text: string; dir: string }> {
-  const dir = path.join(__dirname, '.tmp-nested', `run-${process.pid}-${seq++}`);
+  const dir = path.join(await scratchRoot(), '.tmp-nested', `run-${process.pid}-${seq++}`);
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis()).generate({ outDir: dir, ...opts } as never);
   const file = path.join(dir, `${which}.arktype.ts`);

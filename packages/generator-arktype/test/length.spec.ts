@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -39,7 +39,7 @@ async function schemasFor(columns: Column[], checks: any[]): Promise<Record<stri
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-length');
+  const dir = path.join(await scratchRoot(), '.tmp-length');
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis).generate({ outDir: dir } as never);
   const file = path.join(dir, `t-${process.pid}-${seq++}.ts`);

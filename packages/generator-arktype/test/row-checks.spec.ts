@@ -13,7 +13,7 @@ import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { ArkTypeGenerator } from '../src/index';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 
 const GEN = ArkTypeGenerator;
 const SUFFIX = '.arktype.ts';
@@ -43,7 +43,7 @@ async function schemasFor(
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-rowchecks');
+  const dir = path.join(await scratchRoot(), '.tmp-rowchecks');
   await fs.mkdir(dir, { recursive: true });
   await new GEN(analysis).generate({ outDir: dir } as never);
   // Unique per call: the module cache is process-global.

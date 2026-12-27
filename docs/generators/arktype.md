@@ -4,6 +4,19 @@ Generates ArkType schemas per table (insert/update/select) and an index barrel.
 
 See the [package README](https://github.com/use-drzl/drzl/blob/master/packages/generator-arktype/README.md) for details.
 
+## Which ArkType
+
+arktype 2 or arktype 3. The emitted modules are written to mean the same thing on both, and this
+package's test suite runs every spec against each. The two majors read the same text differently
+in a few places, so the output spells those out rather than leaving them to the library: the
+infinities a column stores are named, and a bound the DSL cannot spell moves to a narrow. See
+[`NaN` and the infinities](#nan-and-the-infinities).
+
+One difference is left to the library, deliberately. A JSON column is a flat union, since the DSL
+cannot state a recursive JSON value, and its `number` branch takes a top-level `Infinity` on
+arktype 2 and refuses it on arktype 3. A JSON column cannot store an infinity, so arktype 3 has the
+right answer, and the other three validation generators already refuse it.
+
 ## Example output
 
 ```ts
@@ -105,45 +118,49 @@ Only unambiguous comparisons are translated; see
 ## `NaN` and the infinities
 
 Postgres stores `NaN`, `Infinity` and `-Infinity` in a `real` and in a `double precision` and hands
-all three back on SELECT. ArkType's bare `number` already takes both infinities and refuses `NaN`,
-and a range refuses an infinity whatever the numbers are, so those columns state the extra members
-as union branches:
+all three back on SELECT. ArkType refuses `NaN` on a bare `number`, and the two majors disagree about
+the infinities: arktype 2's `number` takes both, arktype 3's refuses both. So a column names every
+non-finite member it stores as a union branch, which means the same thing on both:
 
 ```ts
-c_double: "number | number.NaN",                                  // doublePrecision()
-c_num:    "-9007199254740991 <= number <= 9007199254740991 | number.NaN",  // numeric({mode:'number'})
+c_double: "number | number.NaN | number.Infinity | number.NegativeInfinity", // doublePrecision()
+c_num:    "-9007199254740991 <= number <= 9007199254740991 | number.NaN",     // numeric({mode:'number'})
 ```
 
-A bounded column that admits all three cannot be written that way. Measured on ArkType itself,
+A bounded column that admits all three cannot be written that way. Measured on arktype 2,
 `(-5 <= number <= 5) | number.NaN` accepts `NaN` and adding a third branch makes the same type
-reject it, while `.json` still lists the branch: the union's discriminator cannot match `NaN`. So a
-`real`, which would need four branches, moves its range to a narrow instead:
+reject it, while `.json` still lists the branch: the union's discriminator cannot match `NaN`.
+arktype 3 does not have the defect, but the emitted module has to work on both, so a `real`, which
+would need four branches, moves its range to a narrow instead:
 
 ```ts
-c_real: type("number | number.NaN").narrow(
+c_real: type("number | number.NaN | number.Infinity | number.NegativeInfinity").narrow(
   (v, ctx) => v == null || !Number.isFinite(v) || (v >= -3402... && v <= 3402...)
     || ctx.mustBe("NaN, an infinity, or between ...")
 ),
 ```
 
-The unbounded `double precision` is unaffected by that limit, because ArkType folds a unit branch
-into the domain it already belongs to: `number | number.NaN | number.Infinity` reduces to two
-branches on its own.
+The same narrow carries any bound the DSL cannot spell. arktype 3 reads a numeric literal only in
+the shortest form JavaScript prints it, and the float32 edge of a `real` is a 39-digit integer, so
+written into the DSL it threw at import on arktype 3.
 
 A `numeric` in number mode takes `NaN` and keeps refusing both infinities, because Postgres refuses
-an infinity in any `numeric` carrying a precision and nothing in the analysis reads one. Integer
-columns are unchanged, and so is SQLite, which stores both infinities in a `real` and hands them
-back. A declared default is still restricted to a finite number: the literal is written through
-`JSON.stringify`, which renders all three as `null`.
+an infinity in any `numeric` carrying a precision. Integer columns are unchanged. SQLite stores both
+infinities in a `real` and hands them back, and the analysis states nothing about them there, so an
+unbounded SQLite `real` names both, keeping what arktype 2's bare `number` always took. A declared
+default is still restricted to a finite number: the literal is written through `JSON.stringify`,
+which renders all three as `null`.
 
 MySQL and SingleStore run the other way, and that is the same question answered by a different
 server: measured on MySQL 8.4.11, a `float`, a `double` and a `real` refuse `Infinity`, `-Infinity`
-and `NaN` alike. ArkType's bare `number` takes both infinities wherever it stands, and a range
-refuses them, so a column with no range carries a narrow and the bounded `float` keeps its DSL
-string. `Number.isFinite` is false for `NaN` too, so one narrow states the whole answer:
+and `NaN` alike. arktype 2's bare `number` takes both infinities, so a column with no range carries
+a narrow, and the bounded `float`, whose float32 edge the DSL cannot spell, carries its range in one.
+`Number.isFinite` is false for `NaN` too, so one narrow states the whole answer:
 
 ```ts
-c_float:  "-3402... <= number <= 3402...",                        // float()
+c_float:  type("number").narrow(                                  // float()
+  (v, ctx) => v == null || (v >= -3402... && v <= 3402...) || ctx.mustBe("between ...")
+),
 c_double: type("number").narrow(                                  // double()
   (v, ctx) => v == null || Number.isFinite(v) || ctx.mustBe("a finite number")
 ),

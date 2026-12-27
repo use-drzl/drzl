@@ -30,9 +30,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { SchemaAnalyzer, type Analysis } from '@drzl/analyzer';
 import { ArkTypeGenerator } from '../src/index';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 
-const dir = path.join(__dirname, '.tmp-default-shapes');
+const dir = path.join(await scratchRoot(), '.tmp-default-shapes');
 
 /**
  * One table per shape, so a module that will not load takes only its own shape down with it

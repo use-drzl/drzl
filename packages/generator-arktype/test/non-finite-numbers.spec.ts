@@ -19,7 +19,7 @@
 import { describe, it, expect } from 'vitest';
 import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
-import { type } from 'arktype';
+import { ARKTYPE_MAJOR, scratchRoot, type } from './fixtures';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
@@ -62,7 +62,7 @@ async function emit(columns: Column[], label: string) {
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-non-finite');
+  const dir = path.join(await scratchRoot(), '.tmp-non-finite');
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis).generate({ outDir: dir } as never);
   const file = path.join(dir, `t-${process.pid}-${label}.ts`);
@@ -75,27 +75,33 @@ const accepts = (schema: any, key: string, x: unknown) =>
   !(schema.get(key)(x) instanceof type.errors);
 
 describe('what ArkType does on its own', () => {
-  it('takes the infinities on a bare number and refuses NaN', () => {
+  it('refuses NaN on a bare number, and takes the infinities on arktype 2 only', () => {
     const bare = type('number');
     expect(bare(NaN) instanceof type.errors, 'bare number, NaN').toBe(true);
-    expect(bare(Infinity) instanceof type.errors, 'bare number, Infinity').toBe(false);
-    expect(bare(-Infinity) instanceof type.errors, 'bare number, -Infinity').toBe(false);
+    expect(bare(Infinity) instanceof type.errors, 'bare number, Infinity').toBe(ARKTYPE_MAJOR === 3);
+    expect(bare(-Infinity) instanceof type.errors, 'bare number, -Infinity').toBe(ARKTYPE_MAJOR === 3);
   });
 
-  it('drops the NaN branch of a union once a third branch joins it', () => {
+  it('drops the NaN branch of a union once a third branch joins it, on arktype 2', () => {
+    const v2 = ARKTYPE_MAJOR === 2;
     // The measurement the generator is written against. Two branches hold; three do not, and the
     // type still lists the NaN branch in its own json, so this is invisible to anything reading
     // the emitted text or the parsed type instead of running it.
     const two = type('(-5 <= number <= 5) | number.NaN');
     expect(two(NaN) instanceof type.errors, 'two branches').toBe(false);
     const three = type('(-5 <= number <= 5) | number.NaN | number.Infinity');
-    expect(three(NaN) instanceof type.errors, 'three branches').toBe(true);
+    expect(three(NaN) instanceof type.errors, 'three branches').toBe(v2);
     expect(JSON.stringify(three.json), 'while still claiming the branch').toContain('NaN');
     // The unbounded case is not affected, because ArkType folds a unit branch into the domain it
     // already belongs to: this reduces to two branches on its own.
     const folded = type('number | number.NaN | number.Infinity | number.NegativeInfinity');
     expect(folded(NaN) instanceof type.errors, 'folded to number | NaN').toBe(false);
-    expect(folded.json, 'and says so').toEqual(['number', { unit: 'NaN' }]);
+    // arktype 3 cannot fold the infinities into a `number` that no longer takes them.
+    expect(folded.json, 'and says so').toEqual(
+      v2
+        ? ['number', { unit: 'NaN' }]
+        : ['number', { unit: '-Infinity' }, { unit: 'Infinity' }, { unit: 'NaN' }]
+    );
   });
 });
 
@@ -111,10 +117,14 @@ describe('a postgres real and double precision column', () => {
       expect(accepts(m.SelecttSchema, name, null), `${name} null`).toBe(false);
     }
     // The bounded column carries its range as a narrow; the unbounded one needs nothing but the
-    // two-branch union.
-    expect(source).toContain("type('number | number.NaN').narrow(");
+    // union, which names the infinities because arktype 3's bare `number` refuses them.
+    expect(source).toContain(
+      "type('number | number.NaN | number.Infinity | number.NegativeInfinity').narrow("
+    );
     expect(source).toContain(`v >= -${PG_FLOAT4_MAX} && v <= ${PG_FLOAT4_MAX}`);
-    expect(source).toContain("c_double: 'number | number.NaN'");
+    expect(source).toContain(
+      "c_double: 'number | number.NaN | number.Infinity | number.NegativeInfinity'"
+    );
     // The insert and update schemas take the same values, since the narrow rides on the Type and
     // the optional marker rides on the key.
     for (const schema of [m.InserttSchema, m.UpdatetSchema]) {

@@ -25,11 +25,11 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { type } from 'arktype';
+import { ARKTYPE_MAJOR, scratchRoot, type } from './fixtures';
 import { SchemaAnalyzer } from '@drzl/analyzer';
 import { ArkTypeGenerator } from '../src/index';
 
-const DIR = path.join(__dirname, '.tmp-mysql-infinity');
+const DIR = path.join(await scratchRoot(), '.tmp-mysql-infinity');
 
 const MYSQL = `
   import { mysqlTable, float, double, real } from 'drizzle-orm/mysql-core';
@@ -126,27 +126,36 @@ const INF = [
 ] as const;
 
 describe('what ArkType does on its own', () => {
-  it('takes both infinities wherever a bare number stands, and refuses them under a range', () => {
+  it('takes both infinities on a bare number on arktype 2, refuses them on arktype 3, and under a range', () => {
+    // The difference between the majors is why the generator names the infinities wherever a
+    // column stores them, rather than leaving them to `number`. See `atNumberPlan`.
+    const refusedBare = ARKTYPE_MAJOR === 3;
     const bare = type('number');
     for (const [label, value] of INF) {
-      expect(bare(value) instanceof type.errors, `bare number, ${label}`).toBe(false);
+      expect(bare(value) instanceof type.errors, `bare number, ${label}`).toBe(refusedBare);
     }
     const ranged = type('-10 <= number <= 10');
     for (const [label, value] of INF) {
       expect(ranged(value) instanceof type.errors, `ranged, ${label}`).toBe(true);
     }
     // A lone bound holds one end only, which is why the repair cannot key on "has a bound".
-    expect(type('number >= 0')(Infinity) instanceof type.errors, 'lone lower bound').toBe(false);
+    expect(type('number >= 0')(Infinity) instanceof type.errors, 'lone lower bound').toBe(
+      refusedBare
+    );
     expect(type('number >= 0')(-Infinity) instanceof type.errors, 'lone lower bound').toBe(true);
 
     // Both arms this generator emits, on the object and through the field, unlike NaN.
     const nullable = type({ x: '(number | null)' });
     const optional = type({ 'x?': 'number' });
-    expect(nullable({ x: Infinity }) instanceof type.errors, 'nullable, on the object').toBe(false);
-    expect(optional.get('x')(Infinity) instanceof type.errors, 'optional, on the field').toBe(
-      false
+    expect(nullable({ x: Infinity }) instanceof type.errors, 'nullable, on the object').toBe(
+      refusedBare
     );
-    expect(optional({ x: Infinity }) instanceof type.errors, 'optional, on the object').toBe(false);
+    expect(optional.get('x')(Infinity) instanceof type.errors, 'optional, on the field').toBe(
+      refusedBare
+    );
+    expect(optional({ x: Infinity }) instanceof type.errors, 'optional, on the object').toBe(
+      refusedBare
+    );
 
     // The repair, and that it survives both arms.
     const finite = type('number').narrow((v, ctx) => Number.isFinite(v) || ctx.mustBe('finite'));
@@ -211,9 +220,12 @@ describe('a mysql float, double and real column', () => {
   it('carries one narrow per column and picks the wider of the two predicates', () => {
     const { dense } = built.mysql;
     const F = '340282346638528859811704183484516925440';
-    // The bounded 4 byte column keeps its plain DSL string wherever it is not a union arm: the
-    // range already refuses both infinities, so only NaN is left to state and only where NaN leaks.
-    expect(dense, 'select keeps the bare range').toContain(`c_float:'-${F}<=number<=${F}'`);
+    // The bounded 4 byte column carries its range as a narrow, because arktype 3 cannot read the
+    // 39-digit float32 edge as a DSL literal. The range refuses both infinities, so only NaN is
+    // left to state and only where NaN leaks.
+    expect(dense, 'the range rides on a narrow').toContain(
+      `c_float:type('number').narrow((v,ctx)=>v==null||(v>=-${F}&&v<=${F})`
+    );
     // `Number.isFinite` is false for NaN too, so a column carrying it needs no second narrow.
     // Four unbounded columns, once in each of the three schemas the file exports.
     expect(dense.match(/Number\.isFinite/g)?.length ?? 0, 'double and real, not float').toBe(12);

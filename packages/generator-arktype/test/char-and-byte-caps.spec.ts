@@ -14,7 +14,7 @@ import { ArkTypeGenerator } from '../src/index';
 import type { Analysis, Column } from '@drzl/analyzer';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { type } from 'arktype';
+import { scratchRoot, type } from './fixtures';
 
 const col = (over: Partial<Column> = {}): Column =>
   ({
@@ -37,7 +37,7 @@ async function schemaFor(c: Column) {
     relations: [],
     issues: [],
   };
-  const dir = path.join(__dirname, '.tmp-caps');
+  const dir = path.join(await scratchRoot(), '.tmp-caps');
   await fs.mkdir(dir, { recursive: true });
   await new ArkTypeGenerator(analysis).generate({ outDir: dir } as never);
   const file = path.join(dir, `t-${process.pid}-${seq++}.ts`);
