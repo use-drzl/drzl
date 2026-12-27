@@ -45,8 +45,13 @@ node -e "
 # the stage that proves the pin is necessary as well as sufficient. `latest` is 3.52.1, which
 # declares `zod: ^3.22.3` as a peer: npm refuses to put it in the same tree as the zod 4 above,
 # with ERESOLVE. The RC dropped the zod peer and takes any Standard Schema.
+#
+# effect, @effect/platform, fast-check and arktype come from scripts/verify/peer-pins.sh, which
+# says why they are held to one major.
 npm install --no-audit --no-fund --loglevel=error \
-  "$TARS"/*.tgz drizzle-orm zod valibot@^1.1.0 arktype effect @orpc/server @trpc/server hono @hono/standard-validator express @types/express fastify @nestjs/common @modelcontextprotocol/server @valibot/to-json-schema ai @tanstack/react-start h3@^1.15.11 @effect/platform @ts-rest/core@^3.53.0-rc.1 openapi-fetch react-hook-form '@hookform/resolvers@>=5.0.0 <=5.4.0' @tanstack/form-core elysia @sinclair/typebox fast-check @pothos/core typescript tsx prettier >/dev/null
+  "$TARS"/*.tgz drizzle-orm zod valibot@^1.1.0 "$ARKTYPE_SPEC" "$EFFECT_SPEC" @orpc/server @trpc/server hono @hono/standard-validator express @types/express fastify @nestjs/common @modelcontextprotocol/server @valibot/to-json-schema ai @tanstack/react-start h3@^1.15.11 "$EFFECT_PLATFORM_SPEC" @ts-rest/core@^3.53.0-rc.1 openapi-fetch react-hook-form '@hookform/resolvers@>=5.0.0 <=5.4.0' @tanstack/form-core elysia @sinclair/typebox "$FAST_CHECK_SPEC" @pothos/core typescript tsx prettier >/dev/null
+installed() { node -p "JSON.parse(require('fs').readFileSync('node_modules/$1/package.json', 'utf8')).version"; }
+echo "    effect $(installed effect), @effect/platform $(installed @effect/platform), fast-check $(installed fast-check), arktype $(installed arktype)"
 
 if [ ! -e node_modules/.bin/drzl ]; then
   echo "FAIL: the drzl bin did not resolve after a real install." >&2

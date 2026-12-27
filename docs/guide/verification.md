@@ -250,10 +250,10 @@ adding a generator.
     1548 column comparisons
     60 documented divergence(s), 30 of them with DRZL accepting something official refuses, 0 stated as a rejection count and a complement
     1476 probes against a real Postgres (41 columns)
-    agree with the database: DRZL 1103, drizzle-orm 1042
+    agree with the database: DRZL 1099, drizzle-orm 1038
     DRZL closer than drizzle-orm on 61, further on 0
-    403 rows read back through the driver (41 columns)
-    rejected by DRZL: 66, of which drizzle-orm also rejects: 66
+    407 rows read back through the driver (41 columns)
+    rejected by DRZL: 67, of which drizzle-orm also rejects: 67
     59 CHECK probes against a real Postgres (15 constrained columns)
     rows Postgres rejects and the validator accepts: DRZL 0, drizzle-orm 24
     32 CHECK probes against a real SQLite (10 constrained columns)

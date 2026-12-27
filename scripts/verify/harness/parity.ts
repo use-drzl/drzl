@@ -519,12 +519,13 @@ const ALLOWED: Record<string, Waiver> = {
   //                      only valibot and arktype do, because `z.number()` and `Type.Number()`
   //                      refuse it with no bound at all. Filed: describing that column honestly
   //                      needs a union in every generator rather than a range.
-  // The arktype update arm gains `Infinity` alone rather than `NaN, Infinity`. Not a gap in the
-  // fix: official `drizzle-orm/arktype` already accepts NaN in its union-shaped arms, so NaN was
-  // never a divergence there and still is not. Measured directly: `{x:'number'}` rejects NaN,
-  // `{x:'(bound | null)'}` accepts it.
-  'pg/c_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'bounded where Postgres stops accepting rather than at drizzle-zod +/-8388607, which refuses rows the column returns. Non-finite values were added on top: Postgres stores NaN and both infinities in a float column and returns them, and a Select schema refusing what the database hands back fails on real rows (AW).', divergence: { 'select,insert/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `, 'update/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `, 'update/arktype': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, Infinity, 4294967295, 4294967296 | T: ` } },
-  'mysql/m_float': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_real, but at MySQL edge: a real MySQL 8.4 refuses 3.4028235e38 where Postgres takes it', divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: `, 'update/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: NaN`, 'select,insert/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` } },
+  // One signature for all four libraries and all three modes. The arktype update arm used to lack
+  // `NaN`, because official `drizzle-orm/arktype` took NaN through its union-shaped arms:
+  // `{x:'(bound | null)'}` accepted it. arktype 2.2.9 stopped admitting NaN through a union arm,
+  // measured on 2.2.6 to 2.2.10 with that exact definition, so official refuses NaN there as it
+  // does everywhere else, and DRZL's acceptance is a divergence in that arm too.
+  'pg/c_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'bounded where Postgres stops accepting rather than at drizzle-zod +/-8388607, which refuses rows the column returns. Non-finite values were added on top: Postgres stores NaN and both infinities in a float column and returns them, and a Select schema refusing what the database hands back fails on real rows (AW).', divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: ` } },
+  'mysql/m_float': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_real, but at MySQL edge: a real MySQL 8.4 refuses 3.4028235e38 where Postgres takes it', divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` } },
   // All four libraries now carry the same signature, where zod and typebox used to differ from
   // valibot and arktype on the infinities. That convergence is the fix: the two that refused a
   // non-finite number no longer do.
@@ -543,8 +544,8 @@ const ALLOWED: Record<string, Waiver> = {
   //
   // No `except` any more. It named update/arktype as the one cell of twelve reporting parity, and
   // that cell diverges now: official accepts the value the column refuses there too.
-  'pg/c_numeric_n': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'Postgres stores NaN in a numeric column and returns it, and refuses a value past the declared precision; official reads no precision so it accepts what the column will not hold', divergence: { 'select,insert/*': `L: NaN | T: 2147483648, 4294967295, 4294967296`, 'update/zod,valibot,typebox': `L: NaN | T: 2147483648, 4294967295, 4294967296`, 'update/arktype': `L:  | T: 2147483648, 4294967295, 4294967296` } },
-  'pg/c_double': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'no finite bound is true of an 8 byte float, which holds every finite JS number. Non-finite values were added on top: Postgres stores NaN and both infinities in a float column and returns them, and a Select schema refusing what the database hands back fails on real rows (AW).', divergence: { 'select,insert/*': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: `, 'update/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` } },
+  'pg/c_numeric_n': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'Postgres stores NaN in a numeric column and returns it, and refuses a value past the declared precision; official reads no precision so it accepts what the column will not hold', divergence: { '*/*': `L: NaN | T: 2147483648, 4294967295, 4294967296` } },
+  'pg/c_double': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'no finite bound is true of an 8 byte float, which holds every finite JS number. Non-finite values were added on top: Postgres stores NaN and both infinities in a float column and returns them, and a Select schema refusing what the database hands back fails on real rows (AW).', divergence: { '*/*': `L: 9007199254740993, 3.4028235e38, NaN, Infinity | T: ` } },
   // Only the magnitudes now. The `Infinity` term these two carried was the entry reading "as
   // pg/c_double" on a column whose database is not Postgres: an 8 byte float stores an infinity
   // there and MySQL 8.4.11 answers ER_WARN_DATA_OUT_OF_RANGE for `Infinity`, `-Infinity` and `NaN`
@@ -552,10 +553,11 @@ const ALLOWED: Record<string, Waiver> = {
   // that puts the real IEEE double on the wire. The analyzer states that refusal now, valibot and
   // arktype refuse it with it, and all four generators agree with official on those two values
   // (BU). What is left is the pair of magnitudes, where DRZL is looser because no finite bound is
-  // truthful of an 8 byte float, and arktype's update-only NaN narrow.
-  'mysql/m_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_double at the magnitudes; MySQL REAL is a synonym for DOUBLE. Not as pg/c_double on the infinities, which is where the two databases part and this entry used to claim they did not', divergence: { '*/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38 | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38 | T: ` } },
-  'mysql/m_double': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_real, which is the same column under its other name', divergence: { '*/zod,valibot,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38 | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38 | T: ` } },
-  'sqlite/s_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_double; SQLite REAL is an 8 byte IEEE float', divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot': `L: 9007199254740993, 3.4028235e38, Infinity | T: `, 'update/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: NaN`, 'select,insert/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` } },
+  // truthful of an 8 byte float. The arktype update arm also carried `T: NaN` until arktype 2.2.9
+  // stopped admitting NaN through official's union-shaped arm; see pg/c_real.
+  'mysql/m_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_double at the magnitudes; MySQL REAL is a synonym for DOUBLE. Not as pg/c_double on the infinities, which is where the two databases part and this entry used to claim they did not', divergence: { '*/*': `L: 9007199254740993, 3.4028235e38 | T: ` } },
+  'mysql/m_double': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_real, which is the same column under its other name', divergence: { '*/*': `L: 9007199254740993, 3.4028235e38 | T: ` } },
+  'sqlite/s_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_double; SQLite REAL is an 8 byte IEEE float', divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot,arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` } },
   // ---- binary and varbinary, where official refuses rows the server returns --------------------
   // Official emits `^[01]*$` capped at n for these columns on v1, which is a bit-string pattern on
   // a column holding arbitrary bytes, so it rejects every ordinary string MySQL hands back. Asked
@@ -611,7 +613,7 @@ const ALLOWED: Record<string, Waiver> = {
   // Every arktype arm gains `Infinity` alone here, where `c_real` above diverges only on update:
   // the nullable wrapper makes all three modes union shaped, and official accepts NaN in all of
   // them. Same reason, wider reach.
-  'pg/n_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_real, through the nullable wrapper', divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: `, '*/arktype': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, Infinity, 4294967295, 4294967296 | T: ` } },
+  'pg/n_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_real, through the nullable wrapper', divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 3.4028235e38, NaN, Infinity, 4294967295, 4294967296 | T: ` } },
   'pg/c_bytea_null': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_bytea, through the nullable wrapper', divergence: { '*/*': `L: Uint8Array | T: ` } },
   'pg/valibot/n_json': { libs: ['valibot'], modes: MODE_NAMES, why: 'as pg/valibot/c_json', divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` } },
   'pg/valibot/n_point': { libs: ['valibot'], modes: MODE_NAMES, why: 'as pg/valibot/c_point', divergence: { '*/*': `L:  | T: [1,2,3]` } },
@@ -640,7 +642,7 @@ const ALLOWED: Record<string, Waiver> = {
   'pg/n_check': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'DRZL enforces the column CHECK; no first-party module reads one', divergence: { '*/*': `L:  | T: 0, 1, -1, 200, 40000, 9000000, 1900, 2000, 2500, 17, 101` } },
   'mysql/m_n_text': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_text', divergence: { '*/*': `L:  | T: 22000 cjk` } },
   'mysql/m_n_tinytext': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_tinytext', divergence: { '*/*': `L:  | T: 100 emoji` } },
-  'mysql/m_n_float': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_float, and arktype is tighter in every mode rather than only on update: the nullable arm leaks on the object, the optional one only through the key', divergence: { '*/zod,valibot,typebox': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: `, '*/arktype': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: NaN` } },
+  'mysql/m_n_float': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_float, through the nullable wrapper. arktype carried `T: NaN` in every mode here until 2.2.9, when official stopped admitting NaN through its union-shaped arms', divergence: { '*/*': `L: 9000000, 2147483648, 9007199254740993, 4294967295, 4294967296 | T: ` } },
   'mysql/valibot/m_n_json': { libs: ['valibot'], modes: MODE_NAMES, why: 'as pg/valibot/c_json', divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` } },
   'mysql/m_n_datetime': {
     libs: LIB_NAMES,
@@ -651,7 +653,7 @@ const ALLOWED: Record<string, Waiver> = {
     },
   },
   'mysql/m_n_check': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/n_check, in MySQL spelling', divergence: { '*/*': `L:  | T: 0, 1, -1, 200, 40000, 9000000, 1900, 2000, 2500, 17, 101` } },
-  'sqlite/s_n_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as sqlite/s_real', divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot': `L: 9007199254740993, 3.4028235e38, Infinity | T: `, '*/arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: NaN` } },
+  'sqlite/s_n_real': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as sqlite/s_real', divergence: { '*/zod,typebox': `L: 9007199254740993, 3.4028235e38 | T: `, '*/valibot,arktype': `L: 9007199254740993, 3.4028235e38, Infinity | T: ` } },
   'sqlite/s_n_blob': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as sqlite/s_blob_buf', divergence: { '*/*': `L: Uint8Array | T: ` } },
   'sqlite/valibot/s_n_json': { libs: ['valibot'], modes: MODE_NAMES, why: 'as pg/valibot/c_json', divergence: { '*/*': `L:  | T: Infinity, Date, Buffer, Uint8Array` } },
   'sqlite/s_n_ts': {
@@ -828,22 +830,23 @@ type CrossWaiver = { modes: string[]; why: string; divergence: Record<string, st
 
 const CROSS_ALLOWED: Record<string, CrossWaiver> = {
   // ArkType's string DSL has no recursive JSON value, so this generator emits
-  // `number | object | string | boolean | null`, which takes NaN, Infinity and any object at all.
+  // `number | object | string | boolean | null`, which takes Infinity and any object at all. It
+  // took NaN as well until arktype 2.2.9 stopped admitting NaN through a union arm.
   // The other three build a real JSON value check. A capability difference between the libraries:
   // official `drizzle-orm/arktype` produces the same widening, which is why this shows up here and
   // not against official.
   //
   // The signature is what each of these actually suppresses, and it is identical on all seven:
-  // five values, arktype alone accepting each. Before it was here, `crossAllowed` discarded every
+  // four values, arktype alone accepting each. Before it was here, `crossAllowed` discarded every
   // row for its column whatever the rows said, so making DRZL's typebox `c_jsonb` reject `{}` was
   // absorbed and the stage still printed that all four generators agree on every column and value.
-  'pg/c_json': { modes: ['select', 'insert', 'update'], why: "arktype's string DSL cannot state a recursive JSON value", divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'pg/c_jsonb': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'pg/c_jsonb_typed': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'mysql/m_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'sqlite/s_text_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'sqlite/s_blob_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'sqlite/s_blob': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json; a bare blob() is Drizzle json mode', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'pg/c_json': { modes: ['select', 'insert', 'update'], why: "arktype's string DSL cannot state a recursive JSON value", divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'pg/c_jsonb': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'pg/c_jsonb_typed': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'mysql/m_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'sqlite/s_text_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'sqlite/s_blob_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'sqlite/s_blob': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json; a bare blob() is Drizzle json mode', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
   // The four generators split on `Infinity` for an 8 byte float column whose database stores one,
   // and only since those columns stopped carrying a magnitude bound. That is not a difference in
   // what DRZL asked for: all four are handed the same column, with `integer: false` and no range,
@@ -865,30 +868,19 @@ const CROSS_ALLOWED: Record<string, CrossWaiver> = {
   'sqlite/s_real': { modes: ['select', 'insert', 'update'], why: 'as pg/c_double', divergence: { '*': `Infinity: valibot/arktype accept, zod/typebox reject` } },
   // The same two splits on the nullable table, which is what says the wrapper each generator puts
   // round a nullable column does not change which library can express what.
-  'pg/n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'mysql/m_n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
-  'sqlite/s_n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `NaN: arktype accept, zod/valibot/typebox reject; Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'pg/n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'mysql/m_n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
+  'sqlite/s_n_json': { modes: ['select', 'insert', 'update'], why: 'as pg/c_json', divergence: { '*': `Infinity: arktype accept, zod/valibot/typebox reject; Date: arktype accept, zod/valibot/typebox reject; Buffer: arktype accept, zod/valibot/typebox reject; Uint8Array: arktype accept, zod/valibot/typebox reject` } },
   /**
-   * A split that exists on the nullable path and on no other, which is the whole reason this table
-   * is here. ArkType's `number` refuses NaN, and `number | null` accepts it. Four measurements,
-   * on arktype directly rather than through anything DRZL emits:
+   * A split that used to exist on the nullable path and on no other. Up to arktype 2.2.8,
+   * `type('number')(NaN)` was rejected and `type('(number | null)')(NaN)` accepted, with or without
+   * a bound, so a nullable float column took NaN in arktype alone. arktype 2.2.9 stopped admitting
+   * NaN through a union arm, measured on 2.2.6 to 2.2.10 with those definitions, and both reject it
+   * now. `number.integer | null` refused NaN throughout.
    *
-   *   type('number')(NaN)                             rejected
-   *   type('(number | null)')(NaN)                    accepted
-   *   type('-100 <= number <= 100')(NaN)              rejected
-   *   type('(-100 <= number <= 100 | null)')(NaN)     accepted
-   *
-   * So a bound does not hold it back and the union is what admits it. `number.integer | null` still
-   * refuses NaN, which is why the nullable integer columns do not split.
-   *
-   * This is not DRZL asking for something odd, and the parity pass proves it: official's own
-   * `drizzle-orm/arktype` produces the same acceptance, so `n_real` reports parity against official
-   * on arktype while disagreeing with its three siblings here.
-   *
-   * The database is on arktype's side. Asked through PGlite: `NaN` inserts into `real` and into
-   * `double precision`, and is refused by `integer` with 22P02. So the three that reject it are the
-   * strict ones, exactly as with `Infinity` on the 8 byte floats above, and the honest description
-   * of a Postgres float column still needs a union in every generator rather than a range.
+   * The database takes NaN on Postgres: through PGlite it inserts into `real` and into
+   * `double precision`, and `integer` refuses it with 22P02. Every generator states that with an
+   * explicit NaN branch on a Postgres float column rather than relying on a union to leak it.
    */
   // The NaN half is gone: arktype no longer lets one through a union arm, and MySQL and SQLite
   // store no NaN in any numeric column, so refusing it is right here where accepting it is
