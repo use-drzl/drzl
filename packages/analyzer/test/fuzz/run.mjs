@@ -173,6 +173,12 @@ for (const major of MAJORS) {
   report.majors.push(entry);
 }
 
+// An installed major that built no column says nothing about the analyzer, and reading it as a
+// clean run is how a whole major went untested: see `coreSpecifiers`.
+const emptyMajors = report.majors
+  .filter((m) => !m.absent && !(m.cores ?? []).some((c) => c.built > 0))
+  .map((m) => m.id);
+
 const allFindings = report.majors.flatMap((m) => (m.cores ?? []).flatMap((c) => c.findings ?? []));
 const allUnreached = report.majors.flatMap((m) =>
   (m.cores ?? []).flatMap((c) => (c.unreached ?? []).map((k) => `${c.core} ${k}`))
@@ -205,6 +211,9 @@ if (allUnreached.length) {
   console.log(`\n${allUnreached.length} column class(es) no generated column reached:`);
   for (const u of allUnreached) console.log(`  ${u}`);
 }
+for (const id of emptyMajors) {
+  console.log(`\n${id} is installed and no core built a single column, so this run tested nothing on it.`);
+}
 
 if (args.includes('--write-baseline')) {
   const out = { seed, unnamed: [...new Set(allFindings.map((f) => `${f.core} ${f.signature}`))].sort() };
@@ -234,4 +243,7 @@ if (gone.length) {
   console.error(`\nFAIL: ${gone.length} baseline entr(y/ies) no longer reproduce, so delete them:`);
   for (const k of gone) console.error(`  ${k}`);
 }
-process.exit(added.length || gone.length ? 1 : 0);
+if (emptyMajors.length) {
+  console.error(`\nFAIL: no column was built on ${emptyMajors.join(', ')}, which is not a clean run.`);
+}
+process.exit(added.length || gone.length || emptyMajors.length ? 1 : 0);

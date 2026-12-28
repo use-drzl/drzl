@@ -288,8 +288,11 @@ function vShapeExpr(c: Column, mode: Mode): string | undefined {
       // to anything, so guessing from `getSQLType()` would reject the real value.
       return 'v.unknown()';
     case 'buffer':
-      // Matches the SQLite blob mapping, so binary validates the same way in either dialect.
-      return 'v.instance(Uint8Array)';
+      // Matches the SQLite blob mapping, so binary validates the same way in either dialect. The
+      // byte budget is MySQL's blob family on drizzle 1.0.0-rc.6 and later; see the zod generator.
+      return c.maxBytes
+        ? `v.pipe(v.instance(Uint8Array), v.check((val) => val.byteLength <= ${c.maxBytes}, 'at most ${c.maxBytes} bytes'))`
+        : 'v.instance(Uint8Array)';
     case 'tuple':
       // `strictTuple`, not `tuple`: valibot's plain `tuple` ignores extra items, so a `point`
       // schema built from it accepted `[1, 2, 3]`.

@@ -100,7 +100,7 @@ PGlite, SQLite via `node:sqlite`, and MySQL as a CI service container.
     DRZL closer than drizzle-orm on 61, further on 0
 
     407 rows read back through the driver (41 columns)
-    rejected by DRZL: 67, of which drizzle-orm also rejects: 67
+    rejected by DRZL: 68, of which drizzle-orm also rejects: 68
 
     59 CHECK probes against a real Postgres (15 constrained columns)
     rows Postgres rejects and the validator accepts: DRZL 0, drizzle-orm 24

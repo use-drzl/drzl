@@ -77,14 +77,21 @@ const PG_SOURCE = (pkg: string) => `
 
 describe('the codec path, which drizzle v1 takes', () => {
   it('admits all three on a postgres real and double precision', () => {
-    // `float4` and `float8` are Postgres's codec spellings and no other dialect states them, which
-    // is the same discriminator this arm already uses to pick the 4 byte magnitude bound.
-    expect(describeV1Column(v1col('number float', 'float4'))).toMatchObject({
+    // Each stand-in carries the entity kind of the real column, read off 1.0.0-rc.6, because the
+    // dialect is what selects the answer: a codec name is shared across dialects on that release.
+    expect(
+      describeV1Column({ ...v1col('number float', 'float4'), constructor: entityKind('PgReal') })
+    ).toMatchObject({
       dbType: 'REAL',
       allowsNaN: true,
       allowsInfinity: true,
     });
-    expect(describeV1Column(v1col('number double', 'float8'))).toMatchObject({
+    expect(
+      describeV1Column({
+        ...v1col('number double', 'float8'),
+        constructor: entityKind('PgDoublePrecision'),
+      })
+    ).toMatchObject({
       dbType: 'DOUBLE',
       allowsNaN: true,
       allowsInfinity: true,
@@ -98,14 +105,13 @@ describe('the codec path, which drizzle v1 takes', () => {
     // `allowsInfinity: false` because nothing here read precision, which is exactly the reason the
     // narrower of the two answers was chosen and is exactly the reason that is now gone:
     // `declaredDecimalRange` reads it, and the two declarations are no longer the same column.
-    expect(describeV1Column(v1col('number', 'numeric:number'))).toMatchObject({
+    const pgNumeric = { ...v1col('number', 'numeric:number'), constructor: entityKind('PgNumericNumber') };
+    expect(describeV1Column(pgNumeric)).toMatchObject({
       dbType: 'NUMERIC',
       allowsNaN: true,
       allowsInfinity: true,
     });
-    expect(
-      describeV1Column({ ...v1col('number', 'numeric:number'), precision: 10, scale: 2 })
-    ).toMatchObject({
+    expect(describeV1Column({ ...pgNumeric, precision: 10, scale: 2 })).toMatchObject({
       dbType: 'NUMERIC',
       allowsNaN: true,
       allowsInfinity: false,
@@ -120,12 +126,13 @@ describe('the codec path, which drizzle v1 takes', () => {
     // the server refuses it on. Measured on MySQL 8.4.11 in STRICT_TRANS_TABLES on the binary
     // prepared path, which is the one that puts the real IEEE double on the wire: all three columns
     // answer ER_WARN_DATA_OUT_OF_RANGE for Infinity, -Infinity and NaN alike.
-    for (const c of [
-      v1col('number float', 'float'),
-      v1col('number double', 'double'),
-      v1col('number double', 'real'),
+    for (const [dataType, codec, kind] of [
+      ['number float', 'float', 'MySqlFloat'],
+      ['number double', 'double', 'MySqlDouble'],
+      ['number double', 'real', 'MySqlReal'],
     ]) {
-      expect(describeV1Column(c), JSON.stringify(c)).toMatchObject({
+      const c = { ...v1col(dataType!, codec), constructor: entityKind(kind!) };
+      expect(describeV1Column(c), kind).toMatchObject({
         allowsNaN: false,
         allowsInfinity: false,
       });
@@ -133,7 +140,10 @@ describe('the codec path, which drizzle v1 takes', () => {
     // The decimal families stay out of it. On the same prepared path MySQL silently stored 0.00 for
     // all three, where the text path answers `Incorrect decimal value`, and "refuses" is only half
     // true of a column that accepted the row.
-    const dec = describeV1Column(v1col('number', 'decimal:number'))!;
+    const dec = describeV1Column({
+      ...v1col('number', 'decimal:number'),
+      constructor: entityKind('MySqlDecimalNumber'),
+    })!;
     expect(dec.allowsNaN).toBeUndefined();
     expect(dec.allowsInfinity).toBeUndefined();
   });
@@ -165,10 +175,39 @@ describe('the codec path, which drizzle v1 takes', () => {
       expect(out.allowsInfinity, kind).toBeUndefined();
     }
     // A bare `number` with no codec is what a 0.4x column looks like, so this path declines it
-    // outright and the class-name table answers instead. SQLite's `numeric({ mode: 'number' })` is
-    // exactly that on v1, which is why the SQLite half of this is asserted through the real
-    // analyzer below rather than only here.
+    // outright and the class-name table answers instead. SQLite's `numeric({ mode: 'number' })` was
+    // exactly that on 1.0.0-rc.4; on 1.0.0-rc.6 it states `numeric:number` and takes this path,
+    // which the next test pins.
     expect(describeV1Column(v1col('number'))).toBeNull();
+  });
+
+  it('says nothing about sqlite, cockroach or mssql on 1.0.0-rc.6, which reuses the codec names', async () => {
+    // 1.0.0-rc.6 has every builder on these cores state a codec, under Postgres's and MySQL's
+    // names: SQLite's `real` says `real` and its number-mode `numeric` says `numeric:number`,
+    // cockroach's `real` and `float` say `real` and `float`, and mssql's say the same. Keyed on the
+    // codec, the floats took MySQL's refusal, which refused an infinity SQLite stores, and the
+    // numerics took Postgres's `NaN`, which SQLite turns into NULL. The codec is asserted present
+    // so this keeps testing the collision rather than passing on a release that states none.
+    const sqlite = await import('drizzle-orm-v1/sqlite-core');
+    const crdb = await import('drizzle-orm-v1/cockroach-core');
+    const mssql = await import('drizzle-orm-v1/mssql-core');
+    const built = [
+      sqlite.real('c'),
+      sqlite.numeric('c', { mode: 'number' }),
+      crdb.real('c'),
+      crdb.float('c'),
+      mssql.real('c'),
+      mssql.float('c'),
+      mssql.numeric('c', { mode: 'number' }),
+    ].map((b: any) => b.build({ name: 't' }));
+    for (const col of built) {
+      const kind = String(col.constructor[Symbol.for('drizzle:entityKind')]);
+      expect(typeof col.codec, `${kind} states a codec`).toBe('string');
+      const out = describeV1Column(col);
+      expect(out, kind).not.toBeNull();
+      expect(out!.allowsNaN, kind).toBeUndefined();
+      expect(out!.allowsInfinity, kind).toBeUndefined();
+    }
   });
 
   it('leaves every integer width alone, on postgres too', () => {

@@ -308,10 +308,13 @@ describe('mssql, against a real mssqlTable', () => {
       c_numeric_big: 'bigint/NUMERIC',
       c_float: 'number/DOUBLE',
       c_real: 'number/REAL',
-      c_varchar: 'string/TEXT',
-      c_nvarchar: 'string/TEXT',
-      c_char: 'string/TEXT',
-      c_nchar: 'string/TEXT',
+      // Labels only, read nowhere outside the analyzer. 1.0.0-rc.6 has these builders state the
+      // codecs `varchar` and `char`, which the labels follow; 1.0.0-rc.4 stated none and all
+      // four read TEXT there.
+      c_varchar: 'string/VARCHAR',
+      c_nvarchar: 'string/VARCHAR',
+      c_char: 'string/CHAR',
+      c_nchar: 'string/CHAR',
       c_text: 'string/TEXT',
       c_ntext: 'string/TEXT',
       c_date: 'Date/DATE',
@@ -426,15 +429,18 @@ describe('cockroach, against a real cockroachTable', () => {
       c_real: 'number/REAL',
       c_float: 'number/DOUBLE',
       c_double: 'number/DOUBLE',
-      c_varchar: 'string/TEXT',
-      c_char: 'string/TEXT',
+      // Labels only, read nowhere outside the analyzer. 1.0.0-rc.6 has these builders state the
+      // codecs `varchar`, `char`, `jsonb` and `timestamp`, which the labels follow; 1.0.0-rc.4
+      // stated none and they read TEXT, JSON and DATE there.
+      c_varchar: 'string/VARCHAR',
+      c_char: 'string/CHAR',
       c_text: 'string/TEXT',
       c_string: 'string/TEXT',
       c_uuid: 'string/UUID',
-      c_jsonb: 'any/JSON',
+      c_jsonb: 'any/JSONB',
       c_date: 'string/DATE',
       c_date_date: 'Date/DATE',
-      c_timestamp: 'Date/DATE',
+      c_timestamp: 'Date/TIMESTAMP',
       c_timestamp_str: 'string/TIMESTAMP',
       c_time: 'string/TIME',
       c_interval: 'string/INTERVAL',

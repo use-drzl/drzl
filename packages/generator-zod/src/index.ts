@@ -330,7 +330,14 @@ function shapeExpr(c: Column, mode: Mode, typedJsonRef?: string): string | undef
       // build, `Buffer` is not defined in those runtimes at all and `v instanceof Buffer` would
       // throw rather than fail, and it makes a Postgres `bytea` and a SQLite `blob` validate
       // identically instead of by dialect.
-      return 'z.instanceof(Uint8Array)';
+      //
+      // The byte budget where the type carries one. MySQL's blob family is a buffer column from
+      // drizzle 1.0.0-rc.6 on, capped by the type itself (`tinyblob` 255 bytes, `blob` 65535), and
+      // the server refuses a longer value with "Data too long". `drizzle-orm/zod` states no cap on
+      // that release and takes a 65536 byte Buffer for a `blob`.
+      return c.maxBytes
+        ? `z.instanceof(Uint8Array).refine((v) => v.byteLength <= ${c.maxBytes}, { message: 'at most ${c.maxBytes} bytes' })`
+        : 'z.instanceof(Uint8Array)';
     case 'tuple':
       return `z.tuple([${Array.from({ length: s.length }, () => 'z.number()').join(', ')}])`;
     case 'numberObject':

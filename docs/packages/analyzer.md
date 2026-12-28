@@ -18,7 +18,7 @@ bytes. On utf8mb4 a `tinytext` holds 255 ascii characters or 63 emoji, because t
 the 256th byte. `maxLength` cannot express that, and applying the number as a character count is
 what let a `tinytext` holding 64 emoji validate clean and then be refused by the server.
 
-Eight column types set it, measured on drizzle-orm 1.0.0-rc.4:
+Eight column types set it, measured on drizzle-orm 1.0.0-rc.6:
 
 | Column                         | `maxBytes` |
 | ------------------------------ | ---------: |
@@ -31,11 +31,15 @@ Eight column types set it, measured on drizzle-orm 1.0.0-rc.4:
 one in characters. A Postgres `text` column sets neither, because it has no limit.
 
 The two majors differ in what else the column reports. On drizzle-orm 0.45.2 a `text()` column
-states no length at all, so `maxBytes` is the only cap there; on 1.0.0-rc.4 the same column also
+states no length at all, so `maxBytes` is the only cap there; on 1.0.0-rc.6 the same column also
 reports a `maxLength` equal to it. The blob half of the table is not reachable on 0.45.2 at all:
-`drizzle-orm/mysql-core` there exports no `blob`, `tinyblob`, `mediumblob` or `longblob`.
+`drizzle-orm/mysql-core` there exports no `blob`, `tinyblob`, `mediumblob` or `longblob`. On v1 the
+blob half changed type between release candidates: up to 1.0.0-rc.4 those builders made string
+columns, and from 1.0.0-rc.6 on they make buffer columns, which still carry the same `maxBytes`.
 
 The Zod, Valibot, ArkType, TypeBox and Effect Schema generators encode `maxBytes` as a predicate
-over `new TextEncoder().encode(value).length`. JSON Schema has no byte-counting keyword, so the
-[JSON Schema generator](/generators/json-schema#a-byte-budget) emits the number as a `maxLength`,
-which refuses nothing the column accepts, and states the byte budget in the schema's `description`.
+over `new TextEncoder().encode(value).length` on a string, and over the value's own `byteLength` on
+a buffer, which TypeBox states as `maxByteLength`. JSON Schema has no byte-counting keyword, so the
+[JSON Schema generator](/generators/json-schema#a-byte-budget) emits a `maxLength` instead, the
+number itself on a string and the length of its base64 encoding on a buffer, which refuses nothing
+the column accepts, and states the byte budget in the schema's `description`.

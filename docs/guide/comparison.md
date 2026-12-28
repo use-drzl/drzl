@@ -15,13 +15,13 @@ schema the same way and only one of them is what `npm install drizzle-orm` gives
 
 | drizzle-orm               | Compared against                                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------------------- |
-| 1.0.0-rc.4 (the `rc` tag) | `drizzle-orm/zod`, `drizzle-orm/valibot`, `drizzle-orm/arktype`, `drizzle-orm/typebox-legacy`  |
+| 1.0.0-rc.6 (the `rc` tag) | `drizzle-orm/zod`, `drizzle-orm/valibot`, `drizzle-orm/arktype`, `drizzle-orm/typebox-legacy`  |
 | 0.45.2 (the `latest` tag) | `drizzle-zod` 0.8.3, `drizzle-valibot` 0.4.2, `drizzle-arktype` 0.1.3, `drizzle-typebox` 0.3.3 |
 
-`typebox-legacy` and not `typebox`: on 1.0.0-rc.4, `drizzle-orm/typebox` targets the newer `typebox`
-package and throws `Class extends value undefined` when imported against the released
-`@sinclair/typebox`, which is what this generator emits for. `typebox-legacy` is the same module
-built for that package. The four 0.4x packages were chosen by installing them and running them
+`typebox-legacy` and not `typebox`: `drizzle-orm/typebox` targets the newer `typebox` package, and
+this generator emits for `@sinclair/typebox`. `typebox-legacy` is the same module built for that
+package. On 1.0.0-rc.4 the newer module also threw `Class extends value undefined` on import; on
+1.0.0-rc.6 it imports. The four 0.4x packages were chosen by installing them and running them
 rather than from a compatibility table; all four import against 0.45.2 and none had to be skipped.
 
 The comparison is behavioural, not textual. Both sides build select, insert and update schemas for
@@ -38,7 +38,7 @@ the measurement that settled it.
 | --------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Form                              | TypeScript files you can read and commit                               | schemas built at runtime from the table object                   |
 | Runtime dependency                | the emitted zod module imports `zod` and nothing else                  | `drizzle-orm` and the table object, at runtime                   |
-| Libraries                         | Zod, Valibot, ArkType, TypeBox, Effect Schema, JSON Schema and OpenAPI | Zod, Valibot, ArkType, TypeBox; also Effect Schema on 1.0.0-rc.4 |
+| Libraries                         | Zod, Valibot, ArkType, TypeBox, Effect Schema, JSON Schema and OpenAPI | Zod, Valibot, ArkType, TypeBox; also Effect Schema on 1.0.0-rc.6 |
 | `CHECK` constraints               | reproduced as ranges, membership, length and element counts            | not reproduced                                                   |
 | `varchar(n)` length               | counted in characters, which is what Postgres and MySQL count          | counted in UTF-16 units                                          |
 | MySQL `TEXT` and `BLOB` caps      | counted in bytes, which is what MySQL enforces                         | counted in UTF-16 units                                          |
@@ -82,8 +82,8 @@ scale.
 ## Where DRZL is looser, and the database still agrees
 
 Most of the recorded divergences run this way, which is why "at least as strict as the first-party
-module" is not the claim. From the run behind this page: 30 of 60 documented divergences on
-1.0.0-rc.4, and 27 of 54 on 0.45.2, have DRZL accepting something the first-party module refuses.
+module" is not the claim. From the run behind this page: 31 of 60 documented divergences on
+1.0.0-rc.6, and 27 of 54 on 0.45.2, have DRZL accepting something the first-party module refuses.
 
 **Float ranges.** The first-party modules bound a `real` at +/-8388607. Postgres stores 8388608, 9000000, 1e9
 and 2147483648 in that column and returns every one unchanged, so that bound refuses rows the column
@@ -124,7 +124,7 @@ The last three are the nullable twins of the first three, which is what says the
 analysis of the column rather than in one emitted shape. The two `s_int` entries are three of the
 four libraries rather than all four: zod's own `.int()` refuses a number outside the safe-integer
 range without being told to, so the zod output reaches the right answer despite the missing bound.
-None of the six reproduces on 1.0.0-rc.4, and 0.45.2 is the major `npm install drizzle-orm` still
+None of the six reproduces on 1.0.0-rc.6, and 0.45.2 is the major `npm install drizzle-orm` still
 serves, so this is the version most readers are on.
 
 **DRZL is slower on rows that pass.** On the table on the [Benchmarks](/guide/benchmarks) page,
@@ -142,7 +142,7 @@ difference in the library rather than a defect in the generator, and `drizzle-or
 the same way, but if you pick ArkType you get the weaker check.
 
 **Two generators are not in the comparison at all.** There is no first-party JSON Schema module to
-compare the JSON Schema generator against. `drizzle-orm/effect-schema` does exist on 1.0.0-rc.4 and
+compare the JSON Schema generator against. `drizzle-orm/effect-schema` does exist on 1.0.0-rc.6 and
 the Effect Schema generator is not yet compared against it. Both are covered by their own package
 tests, and the JSON Schema output additionally compiles under ajv in strict mode and is asked the
 same `CHECK` questions as the four validator generators against a real Postgres.

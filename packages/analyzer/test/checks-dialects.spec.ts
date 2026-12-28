@@ -28,34 +28,49 @@ const DIALECTS = {
   sqlite: { mod: 'sqlite-core', table: 'sqliteTable', int: 'integer' },
 };
 
-describe.each(Object.entries(DIALECTS))('%s', (dialect, d) => {
+// Both majors, because a check is written in drizzle's own template structure and that changed
+// shape between releases: 1.0.0-rc.6 holds a literal fragment as a plain string where 0.4x and
+// 1.0.0-rc.4 hold a string array. The renderer read only the array, so every check on rc.6 came
+// back as `age' >= 18'` and the parser dropped it, while this file ran on 0.4x alone and passed.
+const CASES = (
+  [
+    ['0.4x', 'drizzle-orm'],
+    ['v1', 'drizzle-orm-v1'],
+  ] as const
+).flatMap(([major, pkg]) =>
+  Object.entries(DIALECTS).map(([dialect, d]) => [`${dialect} on ${major}`, `${dialect}-${major}`, pkg, d] as const)
+);
+
+describe.each(CASES)('%s', (_label, key, pkg, d) => {
   const source = `
-    import { ${d.table}, ${d.int}, check } from 'drizzle-orm/${d.mod}';
-    import { sql } from 'drizzle-orm';
+    import { ${d.table}, ${d.int}, check } from '${pkg}/${d.mod}';
+    import { sql } from '${pkg}';
     export const t = ${d.table}('t', { age: ${d.int}('age') }, (t) => [
       check('adult', sql\`\${t.age} >= 18\`),
       check('sane', sql\`\${t.age} < 150\`),
+      check('raw', sql\`\${t.age} <= \${sql.raw('200')}\`),
     ]);
   `;
 
   it('finds every check on the table', async () => {
-    const a = await analyzeSource(`checks-${dialect}`, source);
+    const a = await analyzeSource(`checks-${key}`, source);
     const checks = a.tables.find((x) => x.name === 't')?.checks ?? [];
-    expect(checks.map((c) => c.name).sort()).toEqual(['adult', 'sane']);
+    expect(checks.map((c) => c.name).sort()).toEqual(['adult', 'raw', 'sane']);
   });
 
   it('renders an expression the shared parser understands', async () => {
     // Reproducing the parser here rather than importing it: validation-core depends on this
     // package, so this package cannot depend back on it. The shape asserted is the one the
     // parser requires, `<column> <operator> <literal>` with the column under its TS name.
-    const a = await analyzeSource(`checks-${dialect}`, source);
+    const a = await analyzeSource(`checks-${key}`, source);
     const checks = a.tables.find((x) => x.name === 't')?.checks ?? [];
-    const adult = checks.find((c) => c.name === 'adult');
-    expect(adult?.expression?.trim()).toBe('age >= 18');
+    expect(checks.find((c) => c.name === 'adult')?.expression?.trim()).toBe('age >= 18');
+    // A nested template, whose fragment takes the same two shapes one level down.
+    expect(checks.find((c) => c.name === 'raw')?.expression?.trim()).toBe('age <= 200');
   });
 
   it('names the column as the analyzer names it, not as SQL quotes it', async () => {
-    const a = await analyzeSource(`checks-${dialect}`, source);
+    const a = await analyzeSource(`checks-${key}`, source);
     const checks = a.tables.find((x) => x.name === 't')?.checks ?? [];
     expect(checks.length).toBeGreaterThan(0);
     for (const c of checks) {
@@ -66,20 +81,20 @@ describe.each(Object.entries(DIALECTS))('%s', (dialect, d) => {
   });
 });
 
-describe.each(Object.entries(DIALECTS))('%s, when the TS name differs from the column name', (dialect, d) => {
+describe.each(CASES)('%s, when the TS name differs from the column name', (_label, key, pkg, d) => {
   // The generators emit TS names, because that is what a generated schema's keys have to spell.
   // A check rendering the database name instead would name a key that does not exist in the
   // emitted object, and every generator would drop the constraint without saying so.
   const source = `
-    import { ${d.table}, ${d.int}, check } from 'drizzle-orm/${d.mod}';
-    import { sql } from 'drizzle-orm';
+    import { ${d.table}, ${d.int}, check } from '${pkg}/${d.mod}';
+    import { sql } from '${pkg}';
     export const t = ${d.table}('t', { userAge: ${d.int}('user_age') }, (t) => [
       check('adult', sql\`\${t.userAge} >= 18\`),
     ]);
   `;
 
   it('renders the TS name, which is what the emitted schema keys on', async () => {
-    const a = await analyzeSource(`checks-renamed-${dialect}`, source);
+    const a = await analyzeSource(`checks-renamed-${key}`, source);
     const checks = a.tables.find((x) => x.name === 't')?.checks ?? [];
     expect(checks[0]?.expression?.trim()).toBe('userAge >= 18');
   });

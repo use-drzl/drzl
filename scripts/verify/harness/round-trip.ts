@@ -93,6 +93,13 @@ const LOSSY: Record<string, { why: string; cases: { label: string; returned: str
     why: "a date column stores infinity, and mode 'date' returns it as an Invalid Date",
     cases: [{ label: 'Infinity', returned: 'Date(Invalid)' }],
   },
+  // The same infinity in a `timestamp`, from drizzle 1.0.0-rc.6 on, measured with PGlite 0.6.4:
+  // Postgres stores and returns `infinity`, and `mode: 'date'` hands it back as an Invalid Date.
+  // On 1.0.0-rc.4 this column held no such row, and the round trip rejected nothing on it.
+  c_ts_d: {
+    why: "a timestamp column stores infinity, and mode 'date' returns it as an Invalid Date",
+    cases: [{ label: 'Infinity', returned: 'Date(Invalid)' }],
+  },
 };
 
 /**

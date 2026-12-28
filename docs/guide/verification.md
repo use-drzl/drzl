@@ -95,7 +95,7 @@ differences are, in both directions.
 
 ## Both drizzle-orm majors
 
-`npm install drizzle-orm` still serves 0.45.2. The `rc` tag serves 1.0.0-rc.4. The two majors do
+`npm install drizzle-orm` still serves 0.45.2. The `rc` tag serves 1.0.0-rc.6. The two majors do
 not model schemas the same way, and reading only one of them is a real defect with no symptom in a
 green test run: 0.4x wraps an array column in a `PgArray` whose `baseColumn` is the element, while
 v1 leaves the class alone and raises `dimensions`. The analyzer read only the v1 signal, so on the
@@ -110,7 +110,7 @@ Two stages cover this now:
   analyzer reads one major and not the other and it is filed rather than fixed.
 - **the parity pass, twice.** The comparison above is relative: it sees the two majors disagreeing
   and cannot see either of them being wrong. So the value-by-value comparison against the
-  first-party validators runs once against 1.0.0-rc.4 and again against 0.45.2 with the separate
+  first-party validators runs once against 1.0.0-rc.6 and again against 0.45.2 with the separate
   `drizzle-zod`, `drizzle-valibot`, `drizzle-arktype` and `drizzle-typebox` packages.
 
 Each side records the version it ran under and the two are compared before any field is. That check
@@ -246,20 +246,20 @@ adding a generator.
     node16 ok
     nodenext ok
     all 49 documented configs generate and typecheck
-    drizzle-orm 1.0.0-rc.4, with its own zod, valibot, arktype and typebox-legacy modules
+    drizzle-orm 1.0.0-rc.6, with its own zod, valibot, arktype and typebox-legacy modules
     1548 column comparisons
-    60 documented divergence(s), 30 of them with DRZL accepting something official refuses, 0 stated as a rejection count and a complement
+    60 documented divergence(s), 31 of them with DRZL accepting something official refuses, 0 stated as a rejection count and a complement
     1476 probes against a real Postgres (41 columns)
     agree with the database: DRZL 1099, drizzle-orm 1038
     DRZL closer than drizzle-orm on 61, further on 0
     407 rows read back through the driver (41 columns)
-    rejected by DRZL: 67, of which drizzle-orm also rejects: 67
+    rejected by DRZL: 68, of which drizzle-orm also rejects: 68
     59 CHECK probes against a real Postgres (15 constrained columns)
     rows Postgres rejects and the validator accepts: DRZL 0, drizzle-orm 24
     32 CHECK probes against a real SQLite (10 constrained columns)
     37 probes against a real MySQL
     9 defaulted columns, 9 reproduced by applyDefaults
-    121 columns and 12 tables compared, drizzle-orm 0.45.2 against 1.0.0-rc.4
+    121 columns and 12 tables compared, drizzle-orm 0.45.2 against 1.0.0-rc.6
     drizzle-orm 0.45.2 against drizzle-zod 0.8.3, drizzle-valibot 0.4.2, drizzle-arktype 0.1.3, drizzle-typebox 0.3.3
     1500 column comparisons across 72 pairings
     54 documented divergence(s), 27 of them with DRZL accepting something official refuses; 6 known-defect column(s), 0 already filed and 6 first seen by this stage
@@ -284,7 +284,7 @@ indistinguishable from one that passes.
   hand, with the machine named, on the [Benchmarks](/guide/benchmarks) page.
 - **The Effect Schema and JSON Schema generators are not in the parity comparison.** There is no
   official JSON Schema module to compare against at all, and `drizzle-orm/effect-schema` exists on
-  1.0.0-rc.4 but is not yet compared. Both are covered by their own package tests and, for JSON
+  1.0.0-rc.6 but is not yet compared. Both are covered by their own package tests and, for JSON
   Schema, by ajv and by the Postgres ground-truth stage.
 - **On MySQL, "the insert succeeded" means less than it looks like.** The MySQL truth stage asks the
   server through the text path, and the binary prepared path that `mysql2`'s `execute()` uses, which

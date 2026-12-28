@@ -448,10 +448,11 @@ const ALLOWED: Record<string, Waiver> = {
   'mysql/m_tinytext': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'MySQL caps TEXT in bytes; official caps it in UTF-16 units, and takes 400 bytes into a 255 byte column', divergence: { '*/*': `L:  | T: 100 emoji` } },
   'mysql/m_text': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_tinytext, 66000 bytes against a 65535 byte budget', divergence: { '*/*': `L:  | T: 22000 cjk` } },
   // The blob half of the same table, which only this pass reaches: 0.4x's mysql-core has no `blob`
-  // export at all, so the 0.4x fixture drops the column. MySQL 8.4 answers the same way for it as
-  // for `text`: both refuse the 22000 CJK string with "Data too long", and `mediumtext` in the same
-  // table takes it and stores 66000 bytes, which is what shows the probe is measuring the cap.
-  'mysql/m_blob': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as mysql/m_tinytext, on a BLOB whose budget is also 65535 bytes', divergence: { '*/*': `L:  | T: 22000 cjk` } },
+  // export at all, so the 0.4x fixture drops the column. Up to drizzle 1.0.0-rc.4 a `blob` built a
+  // string column and diverged exactly as `text` does above; 1.0.0-rc.6 builds a buffer column,
+  // so the divergence left is `bytea`'s. Its byte budget is measured with buffers by BINARY_CAPS
+  // further down, since no value in the pool comes near it.
+  'mysql/m_blob': { libs: LIB_NAMES, modes: MODE_NAMES, why: 'as pg/c_bytea: a buffer column from drizzle 1.0.0-rc.6 on', divergence: { '*/*': `L: Uint8Array | T: ` } },
   // Stricter than official, and verified against Postgres itself through PGlite: a `numeric`
   // column is a string, and a bare string schema accepts 'hello' where the database rejects it.
   // Official accepts all of these; the database does not.
@@ -1389,8 +1390,8 @@ for (const d of DIALECTS) {
  * `longtext` has no probe at all, and CAP_COVERAGE below is where that is asserted rather than
  * described.
  *
- * `m_blob` is here and not on the 0.4x side because 0.45.2's mysql-core has no `blob` export, so
- * that fixture cannot carry the column.
+ * `m_blob` was here until drizzle 1.0.0-rc.6 made it a buffer column. Its cap is probed with
+ * buffers by BINARY_CAPS below.
  */
 // Read off the runtime rather than written down, so a V8 with a different limit is described
 // correctly instead of being asserted about.
@@ -1400,6 +1401,19 @@ const TEXT_CAPS: Record<string, number> = {
   m_text: 65535,
   m_mediumtext: 16777215,
   m_longtext: 4294967295,
+};
+
+/**
+ * The byte budget of MySQL's blob family, a buffer column from drizzle 1.0.0-rc.6 on.
+ *
+ * A string probe measures nothing on a buffer column but its type: on rc.6 both sides refused the
+ * at-cap string, and the pair said nothing about a cap. So the pair here is buffers, at the cap and
+ * one byte over. MySQL 8.4.11 in strict mode stores a 65535 byte `blob` and refuses 65536 bytes
+ * with ERROR 1406 "Data too long", and a `tinyblob` the same at 255 and 256. `drizzle-orm/zod` on
+ * rc.6 states no cap and takes the 65536 byte Buffer, so the expected state is official taking
+ * both and DRZL alone refusing the second.
+ */
+const BINARY_CAPS: Record<string, number> = {
   m_blob: 65535,
 };
 
@@ -1429,7 +1443,6 @@ const TEXT_CAPS: Record<string, number> = {
 const CAP_COVERAGE: Record<string, string> = {
   m_tinytext: 'bracketed and separated',
   m_text: 'bracketed and separated',
-  m_blob: 'bracketed and separated',
   m_mediumtext: 'bracketed only',
   m_longtext: 'neither',
 };
@@ -1494,6 +1507,30 @@ const capUnreachable: string[] = [];
         }
       }
     }
+    for (const [col, cap] of Object.entries(BINARY_CAPS)) {
+      const atCap = Buffer.alloc(cap);
+      const overCap = Buffer.alloc(cap + 1);
+      for (const mode of ['select', 'insert', 'update'] as const) {
+        for (const libName of mysql.libs) {
+          const lib = LIBS[libName];
+          const o = safeField(lib, OFFICIAL[libName][mode](mysqlMatrix.table as never), col);
+          const m = safeField(lib, loaded[libName][`${PREFIX[mode]}matrixSchema`], col);
+          if (!o || !m) {
+            capProblems.push(`${col} has no field on ${mode}/${libName}, so no cap was measured`);
+            continue;
+          }
+          const at = { o: probe(lib, o, atCap), m: probe(lib, m, atCap) };
+          const over = { o: probe(lib, o, overCap), m: probe(lib, m, overCap) };
+          capMeasured.push(`${col}/${mode}/${libName}/at`, `${col}/${mode}/${libName}/over`);
+          if (at.o === 'accept' && at.m === 'accept' && over.o === 'accept' && over.m === 'reject') continue;
+          capProblems.push(
+            `${col} on ${mode}/${libName}: a ${cap} byte Buffer official ${at.o}, DRZL ${at.m}; ` +
+              `a ${cap + 1} byte Buffer official ${over.o}, DRZL ${over.m}. Expected both accepted ` +
+              'and DRZL alone refusing the second, which is where MySQL 8.4.11 puts the boundary.'
+          );
+        }
+      }
+    }
   }
 }
 if (!capMeasured.length) capProblems.push('no MySQL text column had its byte cap measured');
@@ -1523,10 +1560,17 @@ for (const col of Object.keys(CAP_COVERAGE)) {
   if (col in TEXT_CAPS) continue;
   capProblems.push(`CAP_COVERAGE names ${col}, which has no cap in TEXT_CAPS, so it describes nothing`);
 }
+// A buffer column is bracketed or it is measured by nothing: no buffer in the pool is long enough
+// to reach a blob's budget, so the pool cannot separate anything here.
+for (const col of Object.keys(BINARY_CAPS)) {
+  if (capMeasured.some((probed) => probed.startsWith(`${col}/`))) continue;
+  capProblems.push(`${col} is in BINARY_CAPS and no probe reached it, so its cap is unmeasured`);
+}
 
 console.log(
   `    ${capMeasured.length} byte-cap probe(s) bracketing ${Object.keys(TEXT_CAPS).length - capUnreachable.length} ` +
-    `MySQL text column(s); ${capUnreachable.length} cannot be probed at all: ${capUnreachable.join(', ')}`
+    `MySQL text column(s) and ${Object.keys(BINARY_CAPS).length} blob column(s); ` +
+    `${capUnreachable.length} cannot be probed at all: ${capUnreachable.join(', ')}`
 );
 console.log(
   "    byte caps: 'bracketed' is probed at the cap and one byte over, which pins DRZL's cap to one" +
