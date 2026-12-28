@@ -14,7 +14,7 @@ for each.
 | Tag      | Version      | What it is                                     |
 | -------- | ------------ | ---------------------------------------------- |
 | `latest` | `0.45.2`     | what `npm install drizzle-orm` gives you today |
-| `rc`     | `1.0.0-rc.4` | the v1 release candidate                       |
+| `rc`     | `1.0.0-rc.6` | the v1 release candidate                       |
 
 Both are analyzed on every CI run, over the same fixtures, and every difference between them either
 fails the run or is named in a ledger with the reason. See
@@ -26,7 +26,7 @@ Every check on this page uses the same setup: install the other major under an a
 can import both.
 
 ```bash
-npm install --save-dev drizzle-orm-v1@npm:drizzle-orm@1.0.0-rc.4
+npm install --save-dev drizzle-orm-v1@npm:drizzle-orm@1.0.0-rc.6
 ```
 
 Write the column twice, once from each, and ask the analyzer:
@@ -64,7 +64,7 @@ bigint('n', { mode: 'string' }).notNull();
 // drizzle-orm 0.45.2
 "n": z.bigint().gte(-9223372036854775808n).lte(9223372036854775807n),
 
-// drizzle-orm 1.0.0-rc.4
+// drizzle-orm 1.0.0-rc.6
 "n": z.string().regex(new RegExp("^\\s*[+-]?(\\d(_?\\d)*|0[xX]_?[\\da-fA-F](_?[\\da-fA-F])*|0[oO]_?[0-7](_?[0-7])*|0[bB]_?[01](_?[01])*)\\s*$")),
 ```
 
@@ -87,24 +87,24 @@ text('n').array().array();
 // drizzle-orm 0.45.2
 "n": z.array(z.array(z.string())).nullable().optional(),
 
-// drizzle-orm 1.0.0-rc.4
+// drizzle-orm 1.0.0-rc.6
 "n": z.array(z.string()).nullable().optional(),
 ```
 
 Both are right about their own major. Checked against each major's own first-party validator on this
 exact column: `drizzle-zod` 0.8.3 on 0.45.2 accepts `[['a']]` and rejects `['a']`, and
-`drizzle-orm/zod` on 1.0.0-rc.4 does the opposite.
+`drizzle-orm/zod` on 1.0.0-rc.6 does the opposite.
 
 ### A bare `blob()` on SQLite is a different column
 
 The two explicit modes agree across the majors. A bare `blob()` does not: 0.45.2 builds the buffer
-column and 1.0.0-rc.4 builds the JSON one.
+column and 1.0.0-rc.6 builds the JSON one.
 
 ```ts
 // drizzle-orm 0.45.2
 "n": z.instanceof(Uint8Array).nullable().optional(),
 
-// drizzle-orm 1.0.0-rc.4
+// drizzle-orm 1.0.0-rc.6
 "n": z.json().nullable().optional(),
 ```
 
@@ -122,7 +122,7 @@ numeric('n', { precision: 10, scale: 2 });
 // drizzle-orm 0.45.2
 "n": z.string().nullable().optional(),
 
-// drizzle-orm 1.0.0-rc.4
+// drizzle-orm 1.0.0-rc.6
 "n": z.string().regex(new RegExp("^\\s*([+-]?(0[xX][0-9a-fA-F]...")).nullable().optional(),
 ```
 
@@ -133,13 +133,13 @@ v1 states a `length` equal to the type's own cap; 0.45.2 leaves it undefined. Bo
 
 ```
 drizzle-orm 0.45.2      body {"maxBytes":255,"sqlType":"tinytext"}
-drizzle-orm 1.0.0-rc.4  body {"maxLength":255,"maxBytes":255,"sqlType":"tinytext"}
+drizzle-orm 1.0.0-rc.6  body {"maxLength":255,"maxBytes":255,"sqlType":"tinytext"}
 ```
 
 UTF-8 spends at least one byte per code point, so the byte cap is never the looser of the two, and
 the character cap v1 adds can never be the deciding check. What changes is the **error report**: on
 256 ascii characters into a `tinytext`, Zod and Valibot report one issue on 0.45.2 and two on
-1.0.0-rc.4, ArkType names the byte cap on one major and the character cap on the other, and TypeBox
+1.0.0-rc.6, ArkType names the byte cap on one major and the character cap on the other, and TypeBox
 reports two errors against three. Anything that renders validation messages sees a difference. The
 JSON Schema output is byte-identical on both majors: it carries `maxLength: 255` with a description
 saying the real budget is bytes, which JSON Schema has no keyword for.
@@ -152,7 +152,7 @@ This one is in the `DEFECTS` ledger, and DRZL on 0.4x is **looser than the first
 Not a difference in description, a difference in what compiles. A schema using any of these cannot be
 imported under 0.45.2:
 
-| Export                                                                     | 0.45.2       | 1.0.0-rc.4 |
+| Export                                                                     | 0.45.2       | 1.0.0-rc.6 |
 | -------------------------------------------------------------------------- | ------------ | ---------- |
 | `bytea` from `drizzle-orm/pg-core`                                         | not exported | function   |
 | `blob`, `tinyblob`, `mediumblob`, `longblob` from `drizzle-orm/mysql-core` | not exported | function   |
@@ -160,11 +160,46 @@ imported under 0.45.2:
 
 ### The first-party TypeBox module on v1
 
-If you are comparing DRZL's TypeBox output against drizzle's own on 1.0.0-rc.4: `drizzle-orm/typebox`
-targets the newer `typebox` package rather than `@sinclair/typebox`, and fails on import against the
-released one. `drizzle-orm/typebox-legacy` is the same module built for `@sinclair/typebox`, which is
-what DRZL's TypeBox generator emits for, and it imports cleanly. The gate's parity stage uses
-`typebox-legacy` for exactly this reason.
+If you are comparing DRZL's TypeBox output against drizzle's own on v1: `drizzle-orm/typebox`
+targets the newer `typebox` package rather than `@sinclair/typebox`. `drizzle-orm/typebox-legacy` is
+the same module built for `@sinclair/typebox`, which is what DRZL's TypeBox generator emits for, so
+the gate's parity stage compares against `typebox-legacy`. On 1.0.0-rc.4 the newer module also
+failed on import, with `Class extends value undefined`, against `typebox` 1.3.9 and 1.4.13 alike;
+on 1.0.0-rc.6 it imports cleanly against 1.4.13.
+
+## Differences between v1 release candidates
+
+1.0.0-rc.6 changed how drizzle describes columns, and three of the changes reach DRZL's output. If
+you move a project from rc.4 to rc.6, these are the ones to know.
+
+### MySQL's blob family is a buffer column from 1.0.0-rc.6 on
+
+Up to 1.0.0-rc.4, `blob()`, `tinyblob()`, `mediumblob()` and `longblob()` built string columns.
+1.0.0-rc.6 builds buffer columns, so the same source line now validates a `Uint8Array` instead of a
+string. DRZL keeps the type's byte budget on the buffer, since MySQL 8.4 refuses a 65536 byte
+`blob` with "Data too long"; `drizzle-orm/zod` on rc.6 states no cap at all.
+
+```ts
+// drizzle-orm 1.0.0-rc.6
+n: z
+  .instanceof(Uint8Array)
+  .refine((v) => v.byteLength <= 65535, { message: 'at most 65535 bytes' })
+  .nullable()
+  .optional(),
+```
+
+### Two fixes rc.6 needs from DRZL
+
+Both are on `master` and not yet in a published release. A DRZL release older than that, run
+against 1.0.0-rc.6:
+
+- **drops every CHECK constraint.** rc.6 stores the text of a `sql` template differently, and the
+  analyzer read it as a quoted value, so `age >= 18` came back as `age' >= 18'`. No generator could
+  parse that, and each skips what it cannot parse.
+- **gets `NaN` and the infinities wrong on SQLite, mssql and Cockroach.** rc.6 gives those dialects'
+  columns the same codec names Postgres and MySQL use. SQLite's `real` took MySQL's answer and
+  refused both infinities, which SQLite stores; SQLite's and mssql's number-mode `numeric` took
+  Postgres's and accepted `NaN`, which SQLite turns into NULL.
 
 ## Differences that used to reach your output and no longer do
 
@@ -182,7 +217,7 @@ to `drizzle:Columns`, `drizzle:Name` and `drizzle:Schema`, and its columns live 
 `Symbol.for('drizzle:ViewBaseConfig')`. The analyzer identified a table-like export by asking for
 `drizzle:Columns`, so on 0.x it skipped every view and said nothing about it, while generating for
 the same view normally on v1. Probed on 0.29.5, 0.33.0, 0.36.4, 0.39.3, 0.44.7, 0.45.0 and 0.45.2,
-invisible on all of them, and on 1.0.0-beta.1, beta.24, rc.1 and rc.4, visible on all of them.
+invisible on all of them, and on 1.0.0-beta.1, beta.24, rc.1, rc.4 and rc.6, visible on all of them.
 `pgView`, `pgMaterializedView`, `mysqlView` and `sqliteView` were all affected, in their
 query-builder, explicit-column-list, `.existing()` and schema-qualified forms alike.
 
@@ -211,7 +246,7 @@ every run, and an entry that stops reproducing fails the run as loudly as an unl
 
 A second group comes from the other direction, where the first-party validator **for 0.45.2** is
 right and DRZL is not: MySQL `year`, SQLite `integer()` and SQLite `blob({ mode: 'bigint' })`, plus
-their nullable twins, six columns in all. None of the six reproduces on 1.0.0-rc.4.
+their nullable twins, six columns in all. None of the six reproduces on 1.0.0-rc.6.
 [Compared with the first-party validators](/guide/comparison#where-drzl-is-worse) lists them with
 what each side emits. `integer()` is the one to know the shape of, because the two majors also
 disagree about it:
@@ -220,7 +255,7 @@ disagree about it:
 // drizzle-orm 0.45.2
 "n": z.number().int().gte(-9223372036854775808).lte(9223372036854775807).nullable().optional(),
 
-// drizzle-orm 1.0.0-rc.4
+// drizzle-orm 1.0.0-rc.6
 "n": z.number().int().gte(-9007199254740991).lte(9007199254740991).nullable().optional(),
 ```
 
@@ -235,7 +270,7 @@ reaches the right answer despite the wrong bound.
   shows up only between the two majors on SQLite would not be caught there. The `integer()` bound
   above is one such difference, and it is caught by the parity pass instead.
 - **Views are outside the diff's field guard**, deliberately: `pgMaterializedView` answers on
-  1.0.0-rc.4 and returns undefined on 0.45.2, so the stage would report a whole table as v1-only.
+  1.0.0-rc.6 and returns undefined on 0.45.2, so the stage would report a whole table as v1-only.
   They are covered by the analyzer's own tests instead.
 - **Nothing on this page is a claim about drizzle-orm's intent.** These are measurements of what each
   major builds, taken by importing it.
@@ -247,7 +282,7 @@ runtime, 81 of its roughly 150 ledger entries, one analyzer file carrying the wh
 six test files that exist only for it, and this page. It has also paid for itself repeatedly. Every
 array column, and every enum column, came back untyped on 0.4x while the gate was green; `point`
 and `line` were typed as strings, so the emitted schema rejected every real row; and six columns
-are still wrong on 0.45.2 and right on 1.0.0-rc.4.
+are still wrong on 0.45.2 and right on 1.0.0-rc.6.
 
 So the policy is staged, and every trigger is a number anyone can check rather than a date:
 

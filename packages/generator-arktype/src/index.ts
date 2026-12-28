@@ -1121,6 +1121,12 @@ function atCapNarrows(c: Column, mode: Mode): string {
       ? atNarrow(c, (v) => codePointCompare(v, '<=', n), `at most ${n} characters`)
       : atNarrow(c, (v) => `new TextEncoder().encode(${v}).length <= ${n}`, `at most ${n} bytes`);
   }
+  // The byte budget of MySQL's blob family, a buffer column from drizzle 1.0.0-rc.6 on. A
+  // `TypedArray.Uint8` states no length in the DSL, and the count is the plain `byteLength`.
+  if (c.shape?.kind === 'buffer') {
+    const n = c.maxBytes;
+    return n ? atNarrow(c, (v) => `${v}.byteLength <= ${n}`, `at most ${n} bytes`) : '';
+  }
   if (c.tsType !== 'string' || c.shape) return '';
   const out: string[] = [];
   if (c.maxLength) {

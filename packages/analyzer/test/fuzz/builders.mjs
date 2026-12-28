@@ -59,14 +59,48 @@ export async function packageVersion(pkg) {
  * `gel-core` exists only on 0.4x and `mssql-core`/`cockroach-core` only on v1, and neither fact is
  * stated here; the map says so. `effect-core` is in v1's map too and is dropped by `enumerateCore`,
  * which cannot even import it without the `effect` package installed.
+ *
+ * A map can also serve the cores through a pattern instead of naming them. 1.0.0-rc.6 replaced
+ * 718 entries with 32, every core reached through `"./*"`, and reading named keys alone found no
+ * core at all: the run then tested nothing on v1 and still passed. Under a pattern the names come
+ * off disk, and whether each one imports is left to `enumerateCore`, as it is for a named one.
  */
 export async function coreSpecifiers(pkg) {
   const fs = await import('node:fs/promises');
-  const manifest = JSON.parse(await fs.readFile(`${await packageDir(pkg)}/package.json`, 'utf8'));
-  return Object.keys(manifest.exports ?? {})
-    .filter((k) => /^\.\/[a-z0-9]+-core$/.test(k))
-    .map((k) => `${pkg}/${k.slice(2)}`)
-    .sort();
+  const dir = await packageDir(pkg);
+  const manifest = JSON.parse(await fs.readFile(`${dir}/package.json`, 'utf8'));
+  const exportsMap = manifest.exports ?? {};
+  const names = new Set(
+    Object.keys(exportsMap)
+      .filter((k) => /^\.\/[a-z0-9]+-core$/.test(k))
+      .map((k) => k.slice(2))
+  );
+  if ('./*' in exportsMap) {
+    for (const entry of await fs.readdir(dir)) {
+      const m = /^([a-z0-9]+-core)(\.js)?$/.exec(entry);
+      if (m) names.add(m[1]);
+    }
+  }
+  return [...names].map((n) => `${pkg}/${n}`).sort();
+}
+
+/**
+ * Whether `.array()` really builds, asked by calling it. Having the method is not the answer:
+ * 1.0.0-rc.6 keeps it on Cockroach's `jsonb` and makes it throw "CockroachDB does not support
+ * arrays of jsonb columns", and one call that throws at import takes the whole generated module
+ * with it, so every column of that dialect came back missing.
+ *
+ * A v1 `.array()` sets `dimensions` on the builder it is called on and returns that same builder,
+ * so `makeSpec` reads everything else off the builder before asking this.
+ */
+function arrayable(builder) {
+  if (typeof builder.array !== 'function') return false;
+  try {
+    builder.array();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -227,6 +261,8 @@ export function literal(v) {
  */
 function makeSpec({ core, exportName, preamble, callee, args, builder }) {
   const entityKind = entityKindOf(builder);
+  const dataType = builder.config.dataType;
+  const signatureOfConfig = configSignature(builder);
   return {
     core,
     exportName,
@@ -236,12 +272,12 @@ function makeSpec({ core, exportName, preamble, callee, args, builder }) {
     entityKind,
     /** The class the *column* will be, which is the builder's kind without the suffix. */
     columnKind: entityKind.replace(/Builder$/, ''),
-    dataType: builder.config.dataType,
+    dataType,
     /** `.array()` is a Postgres-family method; asking is cheaper than knowing which dialects have it. */
-    canArray: typeof builder.array === 'function',
+    canArray: arrayable(builder),
     /** How this variant reads in a report, and the key the two majors are matched on. */
     signature: `${exportName}(${args.map(literal).join(', ')})`,
-    configSignature: configSignature(builder),
+    configSignature: signatureOfConfig,
     /**
      * The call as source. The first argument is replaced by the column's name when it is a name;
      * a builder called with no name at all (`mysqlEnum(['a','b'])`) keeps its arguments and takes

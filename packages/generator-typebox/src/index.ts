@@ -566,7 +566,9 @@ function tbShapeExpr(c: Column, mode: Mode, typedJsonRef?: string): string | und
       // would be wrong. `Type.Unsafe<T>` is TypeBox's escape hatch for exactly this.
       return typedJsonRef ? `Type.Unsafe<${typedJsonRef}>(${UNKNOWN_EXPR})` : UNKNOWN_EXPR;
     case 'buffer':
-      return 'Type.Uint8Array()';
+      // The byte budget of MySQL's blob family, a buffer column from drizzle 1.0.0-rc.6 on, as
+      // TypeBox's own keyword for it, which `Value.Check` enforces and the compiler compiles.
+      return c.maxBytes ? `Type.Uint8Array({ maxByteLength: ${c.maxBytes} })` : 'Type.Uint8Array()';
     case 'tuple':
       return `Type.Tuple([${Array.from({ length: s.length }, () => 'Type.Number()').join(', ')}])`;
     case 'numberObject':

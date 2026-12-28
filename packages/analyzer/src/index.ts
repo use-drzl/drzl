@@ -1046,14 +1046,17 @@ export function describeV1Column(column: any): Partial<Column> | null {
       // Postgres stores `NaN` and both infinities in either width and returns them on SELECT, so
       // the range above describes the *finite* values and these say the rest. See `allowsNaN`.
       //
-      // The codec, for the reason the bound above uses it: `float4` and `float8` are Postgres's
-      // spellings and no other dialect states them. MySQL says `float`, `double` and `real`, and
-      // SQLite, SingleStore, Cockroach and MSSQL state no codec at all on 1.0.0-rc.4, all swept off
-      // real columns. Cockroach is deliberately outside this, unlike the bound: it speaks the
-      // Postgres wire protocol but its float behaviour here was not measured, and Postgres's answer
-      // is not free to assume when the same file already records it saturating magnitudes to
-      // infinity where Postgres refuses them.
-      if (codec === 'float4' || codec === 'float8') {
+      // Each answer belongs to the dialect it was measured on, so the dialect is what selects it.
+      // A codec name does not say which dialect a column belongs to: on 1.0.0-rc.4 only Postgres
+      // and MySQL stated codecs, so `float4`/`float8` and `float`/`double`/`real` happened to
+      // separate the two, and 1.0.0-rc.6 gave every builder on the other four cores a codec too,
+      // reusing those names. SQLite's `real` says `real`, Cockroach's `real` and `float` say
+      // `real` and `float`, and mssql's say the same, so keying on the codec handed MySQL's
+      // refusal to all three. Cockroach is deliberately outside the Postgres answer, unlike the
+      // bound: it speaks the Postgres wire protocol but its float behaviour here was not measured,
+      // and Postgres's answer is not free to assume when the same file already records it
+      // saturating magnitudes to infinity where Postgres refuses them.
+      if (entityKind.startsWith('Pg') && (codec === 'float4' || codec === 'float8')) {
         out.allowsNaN = true;
         out.allowsInfinity = true;
       }
@@ -1062,19 +1065,10 @@ export function describeV1Column(column: any): Partial<Column> | null {
       // it absent is what let an unbounded `double` accept an `Infinity` the server answers
       // `ER_WARN_DATA_OUT_OF_RANGE` for, in the two libraries whose bare number takes one.
       //
-      // MySQL by codec, for the reason the bound above uses one: `float`, `double` and `real` are
-      // MySQL's own spellings and no other dialect states them, all swept off real 1.0.0-rc.4
-      // columns. SingleStore states no codec at all on that release, so it is read off the class
-      // name instead, which is the third marker this function already uses for mssql and cockroach.
-      // Neither of those two joins here and neither does SQLite: mssql and cockroach were never
-      // asked, and SQLite really does store both infinities while turning `NaN` into NULL, which is
-      // a third answer that has to arrive whole. See `NON_FINITE_BY_CLASS`.
-      if (
-        codec === 'float' ||
-        codec === 'double' ||
-        codec === 'real' ||
-        entityKind.startsWith('SingleStore')
-      ) {
+      // mssql and cockroach do not join here and neither does SQLite: mssql and cockroach were
+      // never asked, and SQLite really does store both infinities while turning `NaN` into NULL,
+      // which is a third answer that has to arrive whole. See `NON_FINITE_BY_CLASS`.
+      if (entityKind.startsWith('MySql') || entityKind.startsWith('SingleStore')) {
         out.allowsNaN = false;
         out.allowsInfinity = false;
       }
@@ -1274,10 +1268,12 @@ export function describeV1Column(column: any): Partial<Column> | null {
         // either. That used to be stated as a flat `false` because nothing here read precision, so
         // the two declarations were indistinguishable; they are distinguishable now.
         //
-        // `numeric:number` is Postgres's codec for the number mode. MySQL and SingleStore say
-        // `decimal:number` and refuse all three outright, measured on MySQL 8.4.11 as
-        // `Incorrect decimal value: 'NaN'`, and SQLite says nothing at all.
-        if (codec === 'numeric:number') {
+        // Postgres alone, by dialect rather than by codec. `numeric:number` was Postgres's codec
+        // for the number mode on 1.0.0-rc.4, where MySQL and SingleStore said `decimal:number` and
+        // refuse all three outright, measured on MySQL 8.4.11 as `Incorrect decimal value: 'NaN'`,
+        // and SQLite said nothing at all. 1.0.0-rc.6 has SQLite and mssql say `numeric:number`
+        // too, and SQLite turns `NaN` into NULL, so the codec alone handed them Postgres's answer.
+        if (entityKind.startsWith('Pg') && codec === 'numeric:number') {
           out.allowsNaN = true;
           // The *declared* precision, not the effective bound: Postgres is the only dialect here
           // and its bare `numeric` really is unconstrained, so the two agree, but the question this
@@ -1852,9 +1848,9 @@ export class SchemaAnalyzer {
   /**
    * Render a Drizzle SQL template back into readable text.
    *
-   * A `sql` tagged template is stored as alternating chunks: literal fragments holding a
-   * string array, and column references. `String()` on that array yields "[object Object]",
-   * so a check constraint's expression has to be assembled rather than stringified.
+   * A `sql` tagged template is stored as alternating chunks: literal fragments and column
+   * references. `String()` on the chunk list yields "[object Object]", so a check constraint's
+   * expression has to be assembled rather than stringified.
    * Anything unrecognised becomes `?`, which is honest about the gap without inventing SQL.
    */
   private renderSql(value: any, toTs: (n: unknown) => string): string {
@@ -1862,8 +1858,14 @@ export class SchemaAnalyzer {
     if (!Array.isArray(chunks)) return String(value ?? '');
     return chunks
       .map((c: any) => {
-        // A literal fragment of the template holds its text in a string array.
+        // A literal fragment of the template, a `StringChunk`, in either of its two shapes. Up to
+        // 1.0.0-rc.4 it holds its text in a string array; 1.0.0-rc.6 holds a plain string, which
+        // fell through to the `Param` arm below and was quoted as a value, so `age >= 18` came
+        // back `age' >= 18'` and no CHECK on that release parsed.
         if (Array.isArray(c?.value)) return c.value.join('');
+        if (c?.constructor?.[Symbol.for('drizzle:entityKind')] === 'StringChunk') {
+          return String(c.value ?? '');
+        }
         if (typeof c?.name === 'string') return toTs(c.name);
         if (c?.queryChunks) return this.renderSql(c, toTs);
         // An interpolated value, e.g. sql`${t.age} >= ${MIN}`. Drizzle puts a primitive into the

@@ -661,7 +661,10 @@ function shapeExpr(c: Column, mode: Mode, replaced = false): string | undefined 
       // map it to anything, so guessing would reject the real value.
       return UNKNOWN_EXPR;
     case 'buffer':
-      return D.uint8Array;
+      // The byte budget of MySQL's blob family, a buffer column from drizzle 1.0.0-rc.6 on.
+      return c.maxBytes
+        ? piped(D.uint8Array, [filter(`v.byteLength <= ${c.maxBytes}`, `at most ${c.maxBytes} bytes`)])
+        : D.uint8Array;
     case 'tuple':
       return D.tuple(Array.from({ length: s.length }, () => `${NS}.Number`));
     case 'numberObject':
