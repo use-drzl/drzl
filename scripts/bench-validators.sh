@@ -24,6 +24,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The v1 release the gate pins, so a run measures the drizzle the docs describe.
+read -r _ DRIZZLE_V1 < <(bash "$ROOT/scripts/verify-packed.sh" --print-pins)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -40,7 +42,7 @@ cd "$WORK/app"
 npm init -y >/dev/null 2>&1
 npm pkg set type=module >/dev/null
 npm install --no-audit --no-fund --loglevel=error \
-  "$WORK"/tars/*.tgz drizzle-orm@1.0.0-rc.4 zod valibot arktype @sinclair/typebox tsx >/dev/null
+  "$WORK"/tars/*.tgz drizzle-orm@"$DRIZZLE_V1" zod valibot arktype @sinclair/typebox tsx >/dev/null
 
 # The table bench.sh uses, unchanged, so a figure here can be read beside a figure there.
 cat > src/schema.ts <<'SCHEMA'
@@ -159,8 +161,8 @@ import { SelectusersSchema as drzlTypebox } from './src/gen/typebox/users.typebo
 import { createSelectSchema as officialZod } from 'drizzle-orm/zod';
 import { createSelectSchema as officialValibot } from 'drizzle-orm/valibot';
 import { createSelectSchema as officialArktype } from 'drizzle-orm/arktype';
-// Not `drizzle-orm/typebox`: at 1.0.0-rc.4 that entry point imports the package `typebox`, which
-// is TypeBox 1.x under a different name, and throws ERR_MODULE_NOT_FOUND on an install that has
+// Not `drizzle-orm/typebox`: that entry point imports the package `typebox`, which is TypeBox 1.x
+// under a different name, and throws ERR_MODULE_NOT_FOUND on an install that has only
 // `@sinclair/typebox`. `typebox-legacy` is the entry point for the TypeBox everyone has today,
 // and it is what DRZL's typebox generator emits against.
 import { createSelectSchema as officialTypebox } from 'drizzle-orm/typebox-legacy';

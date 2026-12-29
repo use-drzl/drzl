@@ -17,6 +17,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# The v1 release the gate pins, so a run measures the drizzle the docs describe.
+read -r _ DRIZZLE_V1 < <(bash "$ROOT/scripts/verify-packed.sh" --print-pins)
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -30,7 +32,7 @@ cd "$WORK/app"
 npm init -y >/dev/null 2>&1
 npm pkg set type=module >/dev/null
 npm install --no-audit --no-fund --loglevel=error \
-  "$WORK"/tars/*.tgz drizzle-orm@1.0.0-rc.4 zod tsx >/dev/null
+  "$WORK"/tars/*.tgz drizzle-orm@"$DRIZZLE_V1" zod tsx >/dev/null
 
 cat > src/schema.ts <<'SCHEMA'
 import { pgTable, text, integer, varchar, boolean, timestamp, check } from 'drizzle-orm/pg-core';
