@@ -13,7 +13,7 @@ for each.
 
 | Tag      | Version      | What it is                                     |
 | -------- | ------------ | ---------------------------------------------- |
-| `latest` | `0.45.2`     | what `npm install drizzle-orm` gives you today |
+| `latest` | `0.45.4`     | what `npm install drizzle-orm` gives you today |
 | `rc`     | `1.0.0-rc.6` | the v1 release candidate                       |
 
 Both are analyzed on every CI run, over the same fixtures, and every difference between them either
@@ -49,7 +49,7 @@ more of the picture, and takes the schema path on `-s`.
 
 ### `bigint({ mode: 'string' })` exists only on v1, and 0.4x does not complain
 
-0.45.2 spells the config as `'number' | 'bigint'`, so `mode: 'string'` is a type error there. At
+0.45.4 spells the config as `'number' | 'bigint'`, so `mode: 'string'` is a type error there. At
 runtime it is not an error at all: the branch tests only for `'number'`, so it falls through and
 builds the **bigint-mode** column, whose driver mapping really does return a bigint. Nothing throws
 and nothing warns.
@@ -61,7 +61,7 @@ bigint('n', { mode: 'string' }).notNull();
 ```
 
 ```ts
-// drizzle-orm 0.45.2
+// drizzle-orm 0.45.4
 "n": z.bigint().gte(-9223372036854775808n).lte(9223372036854775807n),
 
 // drizzle-orm 1.0.0-rc.6
@@ -77,14 +77,14 @@ MySQL; a bare string accepted 14 values Postgres rejects.
 
 v1's `array()` takes its depth as a string, so `.array('[][]')` is the two-dimensional spelling and
 chaining `.array()` stays at one however often you repeat it. v1 infers `string[]` for the column
-below; 0.45.2 infers `string[][]`.
+below; 0.45.4 infers `string[][]`.
 
 ```ts
 text('n').array().array();
 ```
 
 ```ts
-// drizzle-orm 0.45.2
+// drizzle-orm 0.45.4
 "n": z.array(z.array(z.string())).nullable().optional(),
 
 // drizzle-orm 1.0.0-rc.6
@@ -92,16 +92,16 @@ text('n').array().array();
 ```
 
 Both are right about their own major. Checked against each major's own first-party validator on this
-exact column: `drizzle-zod` 0.8.3 on 0.45.2 accepts `[['a']]` and rejects `['a']`, and
+exact column: `drizzle-zod` 0.8.3 on 0.45.4 accepts `[['a']]` and rejects `['a']`, and
 `drizzle-orm/zod` on 1.0.0-rc.6 does the opposite.
 
 ### A bare `blob()` on SQLite is a different column
 
-The two explicit modes agree across the majors. A bare `blob()` does not: 0.45.2 builds the buffer
+The two explicit modes agree across the majors. A bare `blob()` does not: 0.45.4 builds the buffer
 column and 1.0.0-rc.6 builds the JSON one.
 
 ```ts
-// drizzle-orm 0.45.2
+// drizzle-orm 0.45.4
 "n": z.instanceof(Uint8Array).nullable().optional(),
 
 // drizzle-orm 1.0.0-rc.6
@@ -110,7 +110,7 @@ column and 1.0.0-rc.6 builds the JSON one.
 
 ### `numeric` and `decimal` carry their format only on v1
 
-On 0.45.2 the column reports no format, so the emitted schema is a bare string and accepts
+On 0.45.4 the column reports no format, so the emitted schema is a bare string and accepts
 `'hello'`. This one is **DRZL's defect rather than a difference to live with**: it is in the gate's
 `DEFECTS` ledger, named on every run, and filed rather than fixed.
 
@@ -119,7 +119,7 @@ numeric('n', { precision: 10, scale: 2 });
 ```
 
 ```ts
-// drizzle-orm 0.45.2
+// drizzle-orm 0.45.4
 "n": z.string().nullable().optional(),
 
 // drizzle-orm 1.0.0-rc.6
@@ -128,17 +128,17 @@ numeric('n', { precision: 10, scale: 2 });
 
 ### MySQL's `TEXT` family carries a character cap only on v1
 
-v1 states a `length` equal to the type's own cap; 0.45.2 leaves it undefined. Both majors get the
+v1 states a `length` equal to the type's own cap; 0.45.4 leaves it undefined. Both majors get the
 **byte** cap, which DRZL derives from the SQL type rather than from drizzle:
 
 ```
-drizzle-orm 0.45.2      body {"maxBytes":255,"sqlType":"tinytext"}
+drizzle-orm 0.45.4      body {"maxBytes":255,"sqlType":"tinytext"}
 drizzle-orm 1.0.0-rc.6  body {"maxLength":255,"maxBytes":255,"sqlType":"tinytext"}
 ```
 
 UTF-8 spends at least one byte per code point, so the byte cap is never the looser of the two, and
 the character cap v1 adds can never be the deciding check. What changes is the **error report**: on
-256 ascii characters into a `tinytext`, Zod and Valibot report one issue on 0.45.2 and two on
+256 ascii characters into a `tinytext`, Zod and Valibot report one issue on 0.45.4 and two on
 1.0.0-rc.6, ArkType names the byte cap on one major and the character cap on the other, and TypeBox
 reports two errors against three. Anything that renders validation messages sees a difference. The
 JSON Schema output is byte-identical on both majors: it carries `maxLength: 255` with a description
@@ -150,9 +150,9 @@ This one is in the `DEFECTS` ledger, and DRZL on 0.4x is **looser than the first
 ### Types 0.4x does not export at all
 
 Not a difference in description, a difference in what compiles. A schema using any of these cannot be
-imported under 0.45.2:
+imported under 0.45.4:
 
-| Export                                                                     | 0.45.2       | 1.0.0-rc.6 |
+| Export                                                                     | 0.45.4       | 1.0.0-rc.6 |
 | -------------------------------------------------------------------------- | ------------ | ---------- |
 | `bytea` from `drizzle-orm/pg-core`                                         | not exported | function   |
 | `blob`, `tinyblob`, `mediumblob`, `longblob` from `drizzle-orm/mysql-core` | not exported | function   |
@@ -216,7 +216,7 @@ Listed with the version boundary, because a lockfile older than one of these sti
 to `drizzle:Columns`, `drizzle:Name` and `drizzle:Schema`, and its columns live only under
 `Symbol.for('drizzle:ViewBaseConfig')`. The analyzer identified a table-like export by asking for
 `drizzle:Columns`, so on 0.x it skipped every view and said nothing about it, while generating for
-the same view normally on v1. Probed on 0.29.5, 0.33.0, 0.36.4, 0.39.3, 0.44.7, 0.45.0 and 0.45.2,
+the same view normally on v1. Probed on 0.29.5, 0.33.0, 0.36.4, 0.39.3, 0.44.7, 0.45.0, 0.45.2 and 0.45.4,
 invisible on all of them, and on 1.0.0-beta.1, beta.24, rc.1, rc.4 and rc.6, visible on all of them.
 `pgView`, `pgMaterializedView`, `mysqlView` and `sqliteView` were all affected, in their
 query-builder, explicit-column-list, `.existing()` and schema-qualified forms alike.
@@ -244,7 +244,7 @@ every run, and an entry that stops reproducing fails the run as loudly as an unl
 - **`numeric` and `decimal` accept any string**, on 3 columns. See above.
 - **MySQL `TEXT` carries no character cap**, on 4 columns. See above.
 
-A second group comes from the other direction, where the first-party validator **for 0.45.2** is
+A second group comes from the other direction, where the first-party validator **for 0.45.4** is
 right and DRZL is not: MySQL `year`, SQLite `integer()` and SQLite `blob({ mode: 'bigint' })`, plus
 their nullable twins, six columns in all. None of the six reproduces on 1.0.0-rc.6.
 [Compared with the first-party validators](/guide/comparison#where-drzl-is-worse) lists them with
@@ -252,7 +252,7 @@ what each side emits. `integer()` is the one to know the shape of, because the t
 disagree about it:
 
 ```ts
-// drizzle-orm 0.45.2
+// drizzle-orm 0.45.4
 "n": z.number().int().gte(-9223372036854775808).lte(9223372036854775807).nullable().optional(),
 
 // drizzle-orm 1.0.0-rc.6
@@ -270,7 +270,7 @@ reaches the right answer despite the wrong bound.
   shows up only between the two majors on SQLite would not be caught there. The `integer()` bound
   above is one such difference, and it is caught by the parity pass instead.
 - **Views are outside the diff's field guard**, deliberately: `pgMaterializedView` answers on
-  1.0.0-rc.6 and returns undefined on 0.45.2, so the stage would report a whole table as v1-only.
+  1.0.0-rc.6 and returns undefined on 0.45.4, so the stage would report a whole table as v1-only.
   They are covered by the analyzer's own tests instead.
 - **Nothing on this page is a claim about drizzle-orm's intent.** These are measurements of what each
   major builds, taken by importing it.
@@ -282,7 +282,7 @@ runtime, 81 of its roughly 150 ledger entries, one analyzer file carrying the wh
 six test files that exist only for it, and this page. It has also paid for itself repeatedly. Every
 array column, and every enum column, came back untyped on 0.4x while the gate was green; `point`
 and `line` were typed as strings, so the emitted schema rejected every real row; and six columns
-are still wrong on 0.45.2 and right on 1.0.0-rc.6.
+are still wrong on 0.45.4 and right on 1.0.0-rc.6.
 
 So the policy is staged, and every trigger is a number anyone can check rather than a date:
 

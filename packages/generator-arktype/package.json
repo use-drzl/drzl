@@ -35,7 +35,7 @@
   "devDependencies": {
     "arktype": "^2.1.0",
     "arktype-3": "npm:arktype@^3.0.11",
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
   },

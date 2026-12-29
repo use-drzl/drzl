@@ -61,7 +61,7 @@ TARS="$WORK/tars"
 # upstream release gets caught on its own schedule rather than on the next pull request.
 DRIZZLE_PINS_OVERRIDDEN=0
 { [ -z "${DRIZZLE_0_4X:-}" ] && [ -z "${DRIZZLE_V1:-}" ]; } || DRIZZLE_PINS_OVERRIDDEN=1
-DRIZZLE_0_4X="${DRIZZLE_0_4X:-0.45.2}"
+DRIZZLE_0_4X="${DRIZZLE_0_4X:-0.45.4}"
 DRIZZLE_V1="${DRIZZLE_V1:-1.0.0-rc.6}"
 
 . "$VERIFY/peer-pins.sh"

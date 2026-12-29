@@ -34,7 +34,7 @@
     "jiti": "^2.7.0"
   },
   "devDependencies": {
-    "drizzle-orm": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "drizzle-orm-v1": "npm:drizzle-orm@1.0.0-rc.6",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3"
