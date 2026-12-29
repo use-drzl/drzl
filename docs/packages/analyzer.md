@@ -30,9 +30,9 @@ Eight column types set it, measured on drizzle-orm 1.0.0-rc.6:
 `varchar({ length: n })` sets `maxLength` and no `maxBytes`, because MySQL really does count that
 one in characters. A Postgres `text` column sets neither, because it has no limit.
 
-The two majors differ in what else the column reports. On drizzle-orm 0.45.2 a `text()` column
+The two majors differ in what else the column reports. On drizzle-orm 0.45.4 a `text()` column
 states no length at all, so `maxBytes` is the only cap there; on 1.0.0-rc.6 the same column also
-reports a `maxLength` equal to it. The blob half of the table is not reachable on 0.45.2 at all:
+reports a `maxLength` equal to it. The blob half of the table is not reachable on 0.45.4 at all:
 `drizzle-orm/mysql-core` there exports no `blob`, `tinyblob`, `mediumblob` or `longblob`. On v1 the
 blob half changed type between release candidates: up to 1.0.0-rc.4 those builders made string
 columns, and from 1.0.0-rc.6 on they make buffer columns, which still carry the same `maxBytes`.

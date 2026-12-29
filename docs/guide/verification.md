@@ -95,7 +95,7 @@ differences are, in both directions.
 
 ## Both drizzle-orm majors
 
-`npm install drizzle-orm` still serves 0.45.2. The `rc` tag serves 1.0.0-rc.6. The two majors do
+`npm install drizzle-orm` still serves 0.45.4. The `rc` tag serves 1.0.0-rc.6. The two majors do
 not model schemas the same way, and reading only one of them is a real defect with no symptom in a
 green test run: 0.4x wraps an array column in a `PgArray` whose `baseColumn` is the element, while
 v1 leaves the class alone and raises `dimensions`. The analyzer read only the v1 signal, so on the
@@ -110,12 +110,12 @@ Two stages cover this now:
   analyzer reads one major and not the other and it is filed rather than fixed.
 - **the parity pass, twice.** The comparison above is relative: it sees the two majors disagreeing
   and cannot see either of them being wrong. So the value-by-value comparison against the
-  first-party validators runs once against 1.0.0-rc.6 and again against 0.45.2 with the separate
+  first-party validators runs once against 1.0.0-rc.6 and again against 0.45.4 with the separate
   `drizzle-zod`, `drizzle-valibot`, `drizzle-arktype` and `drizzle-typebox` packages.
 
 Each side records the version it ran under and the two are compared before any field is. That check
 exists because the v1 side used to be the consumer tree, whose `drizzle-orm` is deliberately
-unpinned, and `latest` is 0.45.2: this stage compared 0.45.2 with 0.45.2 for months and passed for
+unpinned, and `latest` was 0.45.2: this stage compared 0.45.2 with 0.45.2 for months and passed for
 the same reason a diff of a file against itself passes.
 
 The differences these two stages measure, and what each one does to your generated files, are on
@@ -259,8 +259,8 @@ adding a generator.
     32 CHECK probes against a real SQLite (10 constrained columns)
     37 probes against a real MySQL
     9 defaulted columns, 9 reproduced by applyDefaults
-    121 columns and 12 tables compared, drizzle-orm 0.45.2 against 1.0.0-rc.6
-    drizzle-orm 0.45.2 against drizzle-zod 0.8.3, drizzle-valibot 0.4.2, drizzle-arktype 0.1.3, drizzle-typebox 0.3.3
+    121 columns and 12 tables compared, drizzle-orm 0.45.4 against 1.0.0-rc.6
+    drizzle-orm 0.45.4 against drizzle-zod 0.8.3, drizzle-valibot 0.4.2, drizzle-arktype 0.1.3, drizzle-typebox 0.3.3
     1500 column comparisons across 72 pairings
     54 documented divergence(s), 27 of them with DRZL accepting something official refuses; 6 known-defect column(s), 0 already filed and 6 first seen by this stage
 ```

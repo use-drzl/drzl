@@ -16,13 +16,13 @@ schema the same way and only one of them is what `npm install drizzle-orm` gives
 | drizzle-orm               | Compared against                                                                               |
 | ------------------------- | ---------------------------------------------------------------------------------------------- |
 | 1.0.0-rc.6 (the `rc` tag) | `drizzle-orm/zod`, `drizzle-orm/valibot`, `drizzle-orm/arktype`, `drizzle-orm/typebox-legacy`  |
-| 0.45.2 (the `latest` tag) | `drizzle-zod` 0.8.3, `drizzle-valibot` 0.4.2, `drizzle-arktype` 0.1.3, `drizzle-typebox` 0.3.3 |
+| 0.45.4 (the `latest` tag) | `drizzle-zod` 0.8.3, `drizzle-valibot` 0.4.2, `drizzle-arktype` 0.1.3, `drizzle-typebox` 0.3.3 |
 
 `typebox-legacy` and not `typebox`: `drizzle-orm/typebox` targets the newer `typebox` package, and
 this generator emits for `@sinclair/typebox`. `typebox-legacy` is the same module built for that
 package. On 1.0.0-rc.4 the newer module also threw `Class extends value undefined` on import; on
 1.0.0-rc.6 it imports. The four 0.4x packages were chosen by installing them and running them
-rather than from a compatibility table; all four import against 0.45.2 and none had to be skipped.
+rather than from a compatibility table; all four import against 0.45.4 and none had to be skipped.
 
 The comparison is behavioural, not textual. Both sides build select, insert and update schemas for
 every column of the same tables on Postgres, MySQL and SQLite, the same pool of values is pushed
@@ -47,8 +47,8 @@ the measurement that settled it.
 | `double precision` / float8 range | no finite bound, because float8 is the JavaScript number's own format  | bounded at +/-140737488355327                                    |
 | `bytea` / `blob`                  | any `Uint8Array`                                                       | a `Buffer`                                                       |
 | TypeBox `uuid`                    | a pattern, which needs no setup                                        | `format: 'uuid'`, which needs a populated `FormatRegistry`       |
-| MySQL `year` on 0.45.2            | an unbounded integer                                                   | an integer within 1901..2155                                     |
-| SQLite `integer` on 0.45.2        | the signed 64-bit range, in the Valibot, ArkType and TypeBox output    | the safe-integer range                                           |
+| MySQL `year` on 0.45.4            | an unbounded integer                                                   | an integer within 1901..2155                                     |
+| SQLite `integer` on 0.45.4        | the signed 64-bit range, in the Valibot, ArkType and TypeBox output    | the safe-integer range                                           |
 
 ## Where DRZL is stricter, and the database agrees
 
@@ -83,7 +83,7 @@ scale.
 
 Most of the recorded divergences run this way, which is why "at least as strict as the first-party
 module" is not the claim. From the run behind this page: 31 of 60 documented divergences on
-1.0.0-rc.6, and 27 of 54 on 0.45.2, have DRZL accepting something the first-party module refuses.
+1.0.0-rc.6, and 27 of 54 on 0.45.4, have DRZL accepting something the first-party module refuses.
 
 **Float ranges.** The first-party modules bound a `real` at +/-8388607. Postgres stores 8388608, 9000000, 1e9
 and 2147483648 in that column and returns every one unchanged, so that bound refuses rows the column
@@ -107,7 +107,7 @@ accept a parseable date string or an epoch number where the first-party modules 
 
 ## Where DRZL is worse
 
-**Six columns on drizzle-orm 0.45.2 where the first-party validator is right and DRZL is not.**
+**Six columns on drizzle-orm 0.45.4 where the first-party validator is right and DRZL is not.**
 Filed rather than fixed, and carried by name in the gate's own defect ledger, which fails the
 run if any of them stops reproducing:
 
@@ -124,7 +124,7 @@ The last three are the nullable twins of the first three, which is what says the
 analysis of the column rather than in one emitted shape. The two `s_int` entries are three of the
 four libraries rather than all four: zod's own `.int()` refuses a number outside the safe-integer
 range without being told to, so the zod output reaches the right answer despite the missing bound.
-None of the six reproduces on 1.0.0-rc.6, and 0.45.2 is the major `npm install drizzle-orm` still
+None of the six reproduces on 1.0.0-rc.6, and 0.45.4 is the major `npm install drizzle-orm` still
 serves, so this is the version most readers are on.
 
 **DRZL is slower on rows that pass.** On the table on the [Benchmarks](/guide/benchmarks) page,

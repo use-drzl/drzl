@@ -14,7 +14,7 @@ echo "    checked against a real Postgres, a real SQLite and, where MYSQL_URL is
 echo "    MySQL, with applyDefaults compared against what the database writes, and described the"
 echo "    same way by the analyzer under both drizzle-orm majors, bar the differences that stage"
 echo "    names one at a time. The same column by"
-echo "    column comparison runs a second time against the first-party validators for 0.45.2,"
+echo "    column comparison runs a second time against the first-party validators for ${DRIZZLE_0_4X},"
 echo "    where the columns known to differ are counted and named above, each with what DRZL"
 echo "    emits, what official emits and which filing it is. Where an official validator crashes"
 echo "    instead of answering, DRZL's own verdict on that value is pinned rather than dropped,"
